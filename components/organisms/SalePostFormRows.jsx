@@ -1,18 +1,26 @@
 "use client";
-import React, { useEffect, useMemo } from "react"
+import React, { useEffect } from "react"
 import PropTypes from "prop-types"
 import RowNumberCell from "../atoms/RowNumberCell"
 import CategoryRow from "../molecules/CategoryRow"
 import NumberInput from "../atoms/NumberInput"
 import FileInput from "../atoms/FileInput"
 import Select from "../atoms/Select"
-import ScrapSaleProductGrid from "../ScrapSaleProductGrid"
-import { SALE_MODES, POST_DISPLAY_FEE_DEFAULT, minTrustDeposit } from "../../utils/scrapSalePost"
+import { SALE_MODES, POST_DISPLAY_FEE_DEFAULT } from "../../utils/scrapSalePost"
 import { getCondition } from "../../constants/filterConstants"
 import { getUserCountry } from "../../utils/user"
 import { convertD, currencyLabel, formatMoney, getUserCurrency, toNumber } from "../../utils/currency"
 
-// Mẫu đăng bài HÀNG BÁN - HÀNG HÓA - PHẾ LIỆU (sheet "1. HÀNG BÁN-HÀNG HÓA-PHẾ LIỆU 1" và "(2)")
+// Khung chung của các mẫu ĐĂNG BÀI MỚI danh mục HÀNG BÁN: mục 1 (bộ lọc), mục 2 (bảng hàng hóa — truyền vào qua `grid`)
+// và các mục 3 → 12 + ô tick ủy thác. Khác biệt nhỏ giữa các sheet được truyền qua `options`:
+//   addressLabel       nhãn mục 6 (VD: "ĐỊA CHỈ ĐẤT / NHÀ")
+//   showSurveyHold     hiện ghi chú trừ 50k D ở mục 5 (mẫu PHẾ LIỆU)
+//   tax                { vatPercent, pitPercent } ghi đè % thuế theo bộ lọc
+//   pitNote            ghi chú thay cho % NỘP HỘ THUẾ TNCN (VD: đất / nhà)
+//   trustExtraPercent  đơn giá ủy thác = giá tự động từ chối + x%
+//   trustDepositCap    trần số tiền ký quỹ tối thiểu
+//   postKindOptions    lựa chọn phụ ở mục 2 (VD: ĐỒ ĂN / ĐỒ UỐNG)
+//   postFile           { key, label, required } file đính kèm ở mục 2 (VD: giấy chứng nhận ATVSTP)
 const SURVEY_HOLD_D = 50000
 
 const labelCls = "col-span-6 border-r border-gray-300 p-2 flex items-center font-medium"
@@ -66,7 +74,7 @@ function PerViewInput({ name, goodsInfo, onChange }) {
 
 PerViewInput.propTypes = { name: PropTypes.string.isRequired, goodsInfo: PropTypes.object.isRequired, onChange: PropTypes.func.isRequired }
 
-export default function ScrapSaleFormRows({
+export default function SalePostFormRows({
   selectedType,
   selectedCategory,
   selectedCondition,
@@ -81,9 +89,10 @@ export default function ScrapSaleFormRows({
   onProvinceChange,
   goodsInfo,
   onGoodsInfoChange,
-  goodsItems,
-  onItemsChange,
   accountType = "ca_nhan",
+  grid,
+  minDeposit = 0,
+  options = {},
 }) {
   const setField = (name, value) => onGoodsInfoChange({ target: { name, value, type: "text" } })
   const userCountry = getUserCountry()
@@ -91,12 +100,11 @@ export default function ScrapSaleFormRows({
   // NỘP HỘ THUẾ chỉ áp dụng cho tài khoản cá nhân / hộ kinh doanh (không có hóa đơn GTGT)
   const condition = getCondition(selectedType, selectedCategory, selectedCondition)
   const collectsTax = accountType !== "doanh_nghiep"
-  const vatPercent = collectsTax ? condition?.vatPercent ?? 0 : 0
-  const pitPercent = collectsTax ? condition?.pitPercent ?? 0 : 0
+  const vatPercent = collectsTax ? options.tax?.vatPercent ?? condition?.vatPercent ?? 0 : 0
+  const pitPercent = collectsTax ? options.tax?.pitPercent ?? condition?.pitPercent ?? 0 : 0
 
   const totalPlatformPercent = ["successFee", "eventPercentFee", "livestreamPercentFee", "advertisingPercent"].reduce((s, k) => s + toNumber(goodsInfo[k]), 0)
   const totalPlatformAmount = ["eventFee", "livestreamFee", "advertisingFee"].reduce((s, k) => s + toNumber(goodsInfo[k]), 0)
-  const minDeposit = useMemo(() => minTrustDeposit(goodsItems), [goodsItems])
 
   // Giá trị mặc định của mẫu + lưu % thuế để gửi kèm bài đăng
   useEffect(() => {
@@ -104,6 +112,7 @@ export default function ScrapSaleFormRows({
     if (goodsInfo.postDisplayFee === undefined) setField("postDisplayFee", String(POST_DISPLAY_FEE_DEFAULT.fee))
     if (goodsInfo.postDisplayDays === undefined) setField("postDisplayDays", String(POST_DISPLAY_FEE_DEFAULT.days))
     if (!goodsInfo.geographicScope) setField("geographicScope", "ALL")
+    if (options.postKindOptions && !goodsInfo.postKind) setField("postKind", options.postKindOptions[0].value)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -172,10 +181,28 @@ export default function ScrapSaleFormRows({
       <div className="grid grid-cols-30 border-b border-gray-300">
         <RowNumberCell number={2} required className="col-span-1" />
         <div className="col-span-29 min-w-0">
-          <ScrapSaleProductGrid products={goodsItems} onItemsChange={onItemsChange} accountType={accountType} />
-          <div className="flex items-center gap-2 p-2 border-t border-gray-300">
-            <span className="text-red-500 font-bold">*</span>
-            <Select value={goodsInfo.saleMode || SALE_MODES[0].value} onChange={(e) => setField("saleMode", e.target.value)} options={SALE_MODES} className="border border-gray-300 p-1 font-bold" />
+          {grid}
+          <div className="flex flex-wrap items-center gap-4 p-2 border-t border-gray-300">
+            <div className="flex items-center gap-2">
+              <span className="text-red-500 font-bold">*</span>
+              <Select value={goodsInfo.saleMode || SALE_MODES[0].value} onChange={(e) => setField("saleMode", e.target.value)} options={SALE_MODES} className="border border-gray-300 p-1 font-bold" />
+            </div>
+            {options.postKindOptions && (
+              <Select value={goodsInfo.postKind || options.postKindOptions[0].value} onChange={(e) => setField("postKind", e.target.value)} options={options.postKindOptions} className="border border-gray-300 p-1 font-bold" />
+            )}
+            {options.postFile && (
+              <div className="flex items-center gap-2 text-sm font-bold">
+                <span>
+                  {options.postFile.label} {options.postFile.required && <span className="text-red-500">*</span>}
+                </span>
+                <FileInput
+                  name={options.postFile.key}
+                  label={<span className="inline-block bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600 font-normal">Tải file</span>}
+                  onChange={onGoodsInfoChange}
+                  selectedFile={goodsInfo[options.postFile.key]}
+                />
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -208,18 +235,20 @@ export default function ScrapSaleFormRows({
       <div className="grid grid-cols-30 border-b border-gray-300">
         <RowNumberCell number={5} required className="col-span-1 p-2" />
         <div className={labelCls}>THỜI GIAN KHẢO SÁT THỰC TẾ</div>
-        <div className="col-span-8 border-r border-gray-300 p-2 flex items-center">
+        <div className={`${options.showSurveyHold ? "col-span-8 border-r border-gray-300" : "col-span-23"} p-2 flex items-center`}>
           <input type="datetime-local" step="1" name="onsiteSurveyTime" value={goodsInfo.onsiteSurveyTime || ""} onChange={onGoodsInfoChange} className="border border-gray-300 p-1" />
         </div>
-        <div className="col-span-15 p-2 text-xs text-gray-700 flex items-center">
-          Trừ {SURVEY_HOLD_D.toLocaleString("vi-VN")} D từ tài khoản VÍ của thành viên đăng ký tham gia khảo sát và trả lại nếu được bên đăng bài xác nhận có đến khảo sát hàng hóa của bài đăng này.
-        </div>
+        {options.showSurveyHold && (
+          <div className="col-span-15 p-2 text-xs text-gray-700 flex items-center">
+            Trừ {SURVEY_HOLD_D.toLocaleString("vi-VN")} D từ tài khoản VÍ của thành viên đăng ký tham gia khảo sát và trả lại nếu được bên đăng bài xác nhận có đến khảo sát hàng hóa của bài đăng này.
+          </div>
+        )}
       </div>
 
       {/* 6 - ĐỊA CHỈ HÀNG HÓA */}
       <div className="grid grid-cols-30 border-b border-gray-300">
         <RowNumberCell number={6} required className="col-span-1 p-2" />
-        <div className={labelCls}>ĐỊA CHỈ HÀNG HÓA</div>
+        <div className={labelCls}>{options.addressLabel || "ĐỊA CHỈ HÀNG HÓA"}</div>
         <div className="col-span-9 border-r border-gray-300 p-2 flex flex-col gap-1">
           <textarea value={goodsInfo.goodsAddress || ""} onChange={(e) => setField("goodsAddress", e.target.value)} rows={3} className="w-full border border-gray-300 p-1 text-sm" />
           <small className="text-[10px] text-gray-500">(hiện vị trí địa chỉ lúc chụp hình hoặc quay phim, có thể chỉnh sửa)</small>
@@ -293,14 +322,14 @@ export default function ScrapSaleFormRows({
       <div className="grid grid-cols-30 border-b border-gray-300">
         <RowNumberCell number={11} required className="col-span-1 p-2" />
         <div className="col-span-29">
-          {[["NỘP HỘ THUẾ GTGT", vatPercent], ["NỘP HỘ THUẾ TNCN", pitPercent]].map(([label, percent], idx) => (
+          {[["NỘP HỘ THUẾ GTGT", vatPercent, null], ["NỘP HỘ THUẾ TNCN", pitPercent, options.pitNote]].map(([label, percent, note], idx) => (
             <div key={label} className={`grid grid-cols-29 ${idx === 0 ? "border-b border-gray-300" : ""}`}>
               <div className={labelCls}>{label}</div>
-              <div className="col-span-3 border-r border-gray-300 p-2 flex items-center justify-end font-bold">{percent}%</div>
+              <div className="col-span-3 border-r border-gray-300 p-2 flex items-center justify-end font-bold">{note ? "—" : `${percent}%`}</div>
               <div className="col-span-20 p-2 text-xs text-gray-700 flex items-center">
-                {collectsTax
+                {note || (collectsTax
                   ? "(đối với tài khoản cá nhân, hộ kinh doanh không có Hóa đơn GTGT, mà chỉ có Hóa đơn bán hàng do nền tảng cung cấp miễn phí)"
-                  : "(tài khoản doanh nghiệp tự xuất Hóa đơn GTGT)"}
+                  : "(tài khoản doanh nghiệp tự xuất Hóa đơn GTGT)")}
               </div>
             </div>
           ))}
@@ -382,13 +411,15 @@ export default function ScrapSaleFormRows({
           <div className="text-justify text-sm space-y-2">
             <div>
               Tôi ủy thác cho Nền tảng làm đại lý trực tuyến trực tiếp đại diện để bán, mua hàng hóa, dịch vụ của bài đăng này với đơn giá
-              <span className="font-bold"> theo bảng nhập (bằng giá tự động từ chối) </span>
+              <span className="font-bold">
+                {" "}theo bảng nhập ({options.trustExtraPercent ? `bằng giá tự động từ chối + thêm ${options.trustExtraPercent}%` : "bằng giá tự động từ chối"}){" "}
+              </span>
               và tôi đồng ý KÝ QUỸ cho Nền tảng số tiền
               <span className="inline-flex items-center gap-1 mx-1 align-middle">
                 <NumberInput name="trustDepositAmount" value={goodsInfo.trustDepositAmount} onChange={onGoodsInfoChange} className="w-32 border border-gray-300 p-1 text-right" placeholder="(nhập)" />
                 <span className="font-bold">D</span>
               </span>
-              <span className="text-xs text-gray-600">(tối thiểu {Math.ceil(minDeposit).toLocaleString("vi-VN")} D: lớn hơn 10% tổng giá trị bài đăng hoặc bằng tổng yêu cầu đặt cọc nếu nó lớn hơn 10%)</span>
+              <span className="text-xs text-gray-600">(tối thiểu {Math.ceil(minDeposit).toLocaleString("vi-VN")} D: lớn hơn 10% tổng giá trị bài đăng hoặc bằng tổng yêu cầu đặt cọc nếu nó lớn hơn 10%{options.trustDepositCap ? ` và < ${options.trustDepositCap.toLocaleString("vi-VN")} D` : ""})</span>
               {" "}để cam kết đảm bảo thực hiện giao dịch này cũng như kiểm soát đúng chất lượng hàng hóa, dịch vụ như công bố, đồng thời cung cấp đầy đủ quy trình quản lý, báo cáo chất lượng và cho phép Nền tảng trực tiếp đến khảo sát, kiểm tra, kiểm soát chất lượng sản phẩm từ nguyên liệu, sản xuất, đóng gói, vận chuyển, bảo hành và sửa chữa đảm bảo quyền lợi người tiêu dùng.
             </div>
             <div>Tôi xin tự chịu hoàn toàn trách nhiệm trước pháp luật nếu chất lượng sản phẩm, dịch vụ không đúng như quy trình thực hiện, báo cáo chất lượng đã công bố.</div>
@@ -399,7 +430,7 @@ export default function ScrapSaleFormRows({
   )
 }
 
-ScrapSaleFormRows.propTypes = {
+SalePostFormRows.propTypes = {
   selectedType: PropTypes.string,
   selectedCategory: PropTypes.string,
   selectedCondition: PropTypes.string,
@@ -414,7 +445,17 @@ ScrapSaleFormRows.propTypes = {
   onProvinceChange: PropTypes.func.isRequired,
   goodsInfo: PropTypes.object.isRequired,
   onGoodsInfoChange: PropTypes.func.isRequired,
-  goodsItems: PropTypes.array.isRequired,
-  onItemsChange: PropTypes.func.isRequired,
   accountType: PropTypes.string,
+  grid: PropTypes.node.isRequired,
+  minDeposit: PropTypes.number,
+  options: PropTypes.shape({
+    addressLabel: PropTypes.string,
+    showSurveyHold: PropTypes.bool,
+    tax: PropTypes.shape({ vatPercent: PropTypes.number, pitPercent: PropTypes.number }),
+    pitNote: PropTypes.string,
+    trustExtraPercent: PropTypes.number,
+    trustDepositCap: PropTypes.number,
+    postKindOptions: PropTypes.array,
+    postFile: PropTypes.shape({ key: PropTypes.string, label: PropTypes.string, required: PropTypes.bool }),
+  }),
 }

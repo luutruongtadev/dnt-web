@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import "../styles/Login.css"
 import { useNavigate } from '@/lib/router-compat'
@@ -8,8 +8,11 @@ import PostTypeMenu from "../components/PostTypeMenu"
 import PageHeaderWithOutColorPicker from "../components/PageHeaderWithOutColorPicker.jsx"
 import AppPageLayout from "../components/layouts/AppPageLayout.jsx"
 import GoodsFormRows from "../components/organisms/GoodsFormRows.jsx"
-import ScrapSaleFormRows from "../components/organisms/ScrapSaleFormRows.jsx"
+import SalePostFormRows from "../components/organisms/SalePostFormRows.jsx"
+import ScrapSaleProductGrid from "../components/ScrapSaleProductGrid.jsx"
+import SaleTemplateProductGrid from "../components/SaleTemplateProductGrid.jsx"
 import { SCRAP_DURATION, emptyScrapItem, estimatedTotal, invoiceTypeForAccount, minTrustDeposit, remainingPayment } from "../utils/scrapSalePost.js"
+import { TRUST_DEPOSIT_CAP, emptyTemplateItem, getSalePostTemplate, missingTemplateFields, templateItemPayload, templateMinTrustDeposit } from "../utils/salePostTemplates.js"
 import { getConditionList, getSubCategoryList, isSaleGoodsScrap } from "../constants/filterConstants.js"
 import { toNumber } from "../utils/currency.js"
 import usePersistentColor from "../hooks/usePersistentColor.js"
@@ -29,6 +32,9 @@ export default function NewGoodPostPage() {
   const [errorMessage, setErrorMessage] = useState("")
   const [draftMessage, setDraftMessage] = useState("")
   const isScrapSale = isSaleGoodsScrap(selectedType, selectedCategory, selectedCondition)
+  // Mẫu ĐĂNG BÀI MỚI theo bộ lọc (HÀNG BÁN: hàng hóa, đồ ăn/uống, đất/nhà, phương tiện)
+  const saleTemplate = getSalePostTemplate(selectedType, selectedCategory, selectedCondition)
+  const usesSaleForm = isScrapSale || Boolean(saleTemplate)
   const accountType = (() => {
     try {
       return localStorage.getItem("account_type") || JSON.parse(localStorage.getItem("user") || "{}")?.account_type || "ca_nhan"
@@ -57,15 +63,32 @@ export default function NewGoodPostPage() {
     }
   }
 
-  // Mẫu PHẾ LIỆU dùng bảng hàng hóa riêng: đổi mẫu thì làm mới các dòng chưa nhập gì
+  // Mỗi mẫu có bảng hàng hóa riêng: đổi mẫu thì chuyển các dòng sang cột của mẫu mới,
+  // giữ lại các ô trùng tên (tên, mã số, kích thước, hình ảnh, đơn giá…)
   const isScrapItem = (item) => "quantityEstimated" in item
+  const itemMatchesForm = (item) => (saleTemplate ? item.templateId === saleTemplate.id : isScrapItem(item) && !item.templateId)
   useEffect(() => {
-    const blank = goodsItems.length === 1 && !goodsItems[0].name
-    if (isScrapSale && !goodsItems.every(isScrapItem) && blank) {
-      handleItemsChange([{ ...emptyScrapItem(1), invoiceType: invoiceTypeForAccount(accountType) }])
-    }
+    if (!usesSaleForm || goodsItems.every(itemMatchesForm)) return
+    const invoiceType = invoiceTypeForAccount(accountType)
+    handleItemsChange(
+      goodsItems.map((old, idx) => {
+        const fresh = { ...(saleTemplate ? emptyTemplateItem(saleTemplate, idx + 1) : emptyScrapItem(idx + 1)), invoiceType }
+        Object.keys(fresh).forEach((k) => {
+          const fixed = saleTemplate?.fixedItemValues && k in saleTemplate.fixedItemValues
+          const selectCol = saleTemplate?.columns.find((c) => c.key === k && c.type === "select")
+          if (selectCol && !selectCol.options.some((o) => o.value === old[k])) return
+          if (!fixed && !["id", "templateId", "invoiceType", "contractDurationMultiplicity"].includes(k) && old[k] !== undefined && old[k] !== null && old[k] !== "") fresh[k] = old[k]
+        })
+        return fresh
+      })
+    )
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isScrapSale])
+  }, [isScrapSale, saleTemplate?.id])
+
+  const minDeposit = useMemo(
+    () => (saleTemplate ? templateMinTrustDeposit(saleTemplate, goodsItems) : minTrustDeposit(goodsItems)),
+    [saleTemplate, goodsItems]
+  )
 
   const scrapItemsPayload = () =>
     goodsItems.map((item) => ({
@@ -76,6 +99,50 @@ export default function NewGoodPostPage() {
       totalEstimated: item.contractDurationMultiplicity === SCRAP_DURATION.ONE_YEAR ? "" : estimatedTotal(item),
       remainingPayment: item.contractDurationMultiplicity === SCRAP_DURATION.ONE_YEAR ? "" : remainingPayment(item),
     }))
+
+  // Kiểm tra các trường bắt buộc (*) chung của mục 3 → 12
+  const missingPostFields = () => {
+    const missing = []
+    if (!goodsInfo.priceReviewTimeHour && !goodsInfo.priceReviewTimeMinute && !goodsInfo.priceReviewTimeSecond) missing.push("(3) Thời lượng duyệt giá")
+    if (!goodsInfo.onlineVerificationTime) missing.push("(4) Thời gian xác minh trực tuyến")
+    if (!goodsInfo.onsiteSurveyTime) missing.push("(5) Thời gian khảo sát thực tế")
+    if (!goodsInfo.goodsAddress) missing.push(`(6) ${saleTemplate?.addressLabel ? "Địa chỉ đất / nhà" : "Địa chỉ hàng hóa"}`)
+    if (!goodsInfo.endPostDate) missing.push("(8) Thời gian kết thúc bài đăng")
+    if (!goodsInfo.postDisplayFee || !goodsInfo.postDisplayDays) missing.push("(9) Phí hiển thị bài đăng")
+    if (goodsInfo.affiliateFeePercent === undefined || goodsInfo.affiliateFeePercent === "") missing.push("(10) Phí tiếp thị liên kết")
+    if (goodsInfo.successFee === undefined || goodsInfo.successFee === "") missing.push("(12) Phí thành công")
+    return missing
+  }
+
+  const validateTrustAndTerms = () => {
+    if (goodsInfo.trustPlatform && toNumber(goodsInfo.trustDepositAmount) < minDeposit) {
+      return `Số tiền ký quỹ ủy thác tối thiểu là ${Math.ceil(minDeposit).toLocaleString("vi-VN")} D`
+    }
+    if (!goodsInfo.agreeTerms) return "Vui lòng tick cam kết thông tin đăng tải."
+    return ""
+  }
+
+  // Kiểm tra các trường bắt buộc (*) của mẫu đang chọn (theo sheet Excel)
+  const validateTemplatePost = () => {
+    if (saleTemplate.enterpriseOnly && accountType !== "doanh_nghiep") {
+      return "Mẫu đăng bài này chỉ dành cho TÀI KHOẢN DOANH NGHIỆP (xuất hóa đơn GIÁ TRỊ GIA TĂNG)."
+    }
+    const missing = []
+    const errors = []
+    goodsItems.forEach((item, idx) => {
+      missingTemplateFields(saleTemplate, item).forEach((field) => missing.push(`${field} - dòng ${idx + 1}`))
+      const err = saleTemplate.validateItem?.(item)
+      if (err) errors.push(`${err} (dòng ${idx + 1})`)
+      if (item.quantityMinimum && item.quantityStock && toNumber(item.quantityMinimum) > toNumber(item.quantityStock)) {
+        errors.push(`Số lượng bán ít nhất không được lớn hơn số lượng có (dòng ${idx + 1})`)
+      }
+    })
+    if (saleTemplate.postFile?.required && !goodsInfo[saleTemplate.postFile.key]) missing.push(`(2) ${saleTemplate.postFile.label}`)
+    missing.push(...missingPostFields())
+    if (missing.length) return `Vui lòng nhập: ${missing.join(", ")}`
+    if (errors.length) return errors.join(". ")
+    return validateTrustAndTerms()
+  }
 
   // Kiểm tra các trường bắt buộc (*) của mẫu HÀNG BÁN - HÀNG HÓA - PHẾ LIỆU
   const validateScrapPost = () => {
@@ -93,20 +160,9 @@ export default function NewGoodPostPage() {
       if (!item.unitAskingPrice) missing.push(`Đơn giá mong muốn - ${row}`)
       if (item.depositRequirement === "" || item.depositRequirement === undefined) missing.push(`Yêu cầu đặt cọc, ký quỹ - ${row}`)
     })
-    if (!goodsInfo.priceReviewTimeHour && !goodsInfo.priceReviewTimeMinute && !goodsInfo.priceReviewTimeSecond) missing.push("(3) Thời lượng duyệt giá")
-    if (!goodsInfo.onlineVerificationTime) missing.push("(4) Thời gian xác minh trực tuyến")
-    if (!goodsInfo.onsiteSurveyTime) missing.push("(5) Thời gian khảo sát thực tế")
-    if (!goodsInfo.goodsAddress) missing.push("(6) Địa chỉ hàng hóa")
-    if (!goodsInfo.endPostDate) missing.push("(8) Thời gian kết thúc bài đăng")
-    if (!goodsInfo.postDisplayFee || !goodsInfo.postDisplayDays) missing.push("(9) Phí hiển thị bài đăng")
-    if (goodsInfo.affiliateFeePercent === undefined || goodsInfo.affiliateFeePercent === "") missing.push("(10) Phí tiếp thị liên kết")
-    if (goodsInfo.successFee === undefined || goodsInfo.successFee === "") missing.push("(12) Phí thành công")
+    missing.push(...missingPostFields())
     if (missing.length) return `Vui lòng nhập: ${missing.join(", ")}`
-    if (goodsInfo.trustPlatform && toNumber(goodsInfo.trustDepositAmount) < minTrustDeposit(goodsItems)) {
-      return `Số tiền ký quỹ ủy thác tối thiểu là ${Math.ceil(minTrustDeposit(goodsItems)).toLocaleString("vi-VN")} D`
-    }
-    if (!goodsInfo.agreeTerms) return "Vui lòng tick cam kết thông tin đăng tải."
-    return ""
+    return validateTrustAndTerms()
   }
 
   useEffect(() => {
@@ -155,7 +211,12 @@ export default function NewGoodPostPage() {
     province: selectedProvince,
     address: selectedDistrict,
     priceReviewTime: formatPriceReviewTime(),
-    items: isScrapSale ? scrapItemsPayload() : goodsItems,
+    ...(saleTemplate ? { postTemplate: saleTemplate.id } : {}),
+    items: saleTemplate
+      ? goodsItems.map((item) => templateItemPayload(saleTemplate, item, invoiceTypeForAccount(accountType)))
+      : isScrapSale
+        ? scrapItemsPayload()
+        : goodsItems,
   })
 
   const submitForm = async (status) => {
@@ -164,8 +225,8 @@ export default function NewGoodPostPage() {
       setErrorMessage("Bạn cần đăng nhập để đăng hàng hóa.")
       return
     }
-    if (isScrapSale) {
-      const error = validateScrapPost()
+    if (usesSaleForm) {
+      const error = saleTemplate ? validateTemplatePost() : validateScrapPost()
       if (error) {
         setErrorMessage(error)
         return
@@ -224,8 +285,8 @@ export default function NewGoodPostPage() {
       <div className="mt-1">
         <form className="border-gray-300">
           <PostTypeMenu activeType="goods" />
-          {isScrapSale ? (
-            <ScrapSaleFormRows
+          {usesSaleForm ? (
+            <SalePostFormRows
               selectedType={selectedType}
               selectedCategory={selectedCategory}
               selectedCondition={selectedCondition}
@@ -243,9 +304,16 @@ export default function NewGoodPostPage() {
               }}
               goodsInfo={goodsInfo}
               onGoodsInfoChange={onGoodsInfoChange}
-              goodsItems={goodsItems}
-              onItemsChange={handleItemsChange}
               accountType={accountType}
+              minDeposit={minDeposit}
+              options={saleTemplate ? { ...saleTemplate, trustDepositCap: TRUST_DEPOSIT_CAP } : { showSurveyHold: true }}
+              grid={
+                saleTemplate ? (
+                  <SaleTemplateProductGrid key={saleTemplate.id} template={saleTemplate} products={goodsItems.every(itemMatchesForm) ? goodsItems : []} onItemsChange={handleItemsChange} accountType={accountType} />
+                ) : (
+                  <ScrapSaleProductGrid products={goodsItems} onItemsChange={handleItemsChange} accountType={accountType} />
+                )
+              }
             />
           ) : (
             <GoodsFormRows

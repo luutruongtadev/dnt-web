@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { getCountries, getCountryByCode } from "../services/countries";
 import { getVietnamProvinces } from "../services/vietnamInfoService";
 import { getMediaUrl } from "../services/videoService";
-import { categories, getSubCategoryList, getConditionList, SUBCATEGORY_PLACEHOLDER, CONDITION_PLACEHOLDER } from "../constants/filterConstants";
+import { categories, getSubCategoryList, getConditionList, findCategoryLabel, findSubCategoryLabel, findConditionLabel, SUBCATEGORY_PLACEHOLDER, CONDITION_PLACEHOLDER } from "../constants/filterConstants";
 import {
   Mic as MicIcon,
   SearchIcon as SearchIcon,
@@ -72,6 +72,12 @@ export default function ListOfGoodsPage() {
     !!(window.SpeechRecognition || window.webkitSpeechRecognition);
 
   // Helper functions for displaying values on the product cards
+  // Giá trị lưu là `en` (VD: SALE / GOODS / SCRAP) -> hiện nhãn theo ngôn ngữ (HÀNG BÁN / HÀNG HÓA / PHẾ LIỆU)
+  const filterLabel = (finder, value) => {
+    const found = finder(value);
+    return found ? (isVi ? found.vi : found.en) : value;
+  };
+
   const getProductTitle = (event) => {
     const firstItem = event.productItems?.[0] || {};
     return firstItem.name || event.name || event.custom_id || event.id;
@@ -400,24 +406,39 @@ export default function ListOfGoodsPage() {
             </div>
           </div>
 
-          {/* Channel tabs: two equal cells */}
-          <div className="grid grid-cols-2 gap-2 mt-2">
-            {[
-              { key: 'member', label: isVi ? 'THÀNH VIÊN' : 'MEMBERS' },
-              { key: 'platform', label: isVi ? 'NỀN TẢNG' : 'PLATFORM' },
-            ].map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                aria-pressed={channel === tab.key}
-                onClick={() => setChannel(tab.key)}
-                className={`p-2 border-2 border-red-600 font-bold text-lg transition-colors ${
-                  channel === tab.key ? 'bg-red-600 text-white' : 'bg-white text-red-600 hover:bg-red-50'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+          {/* THÀNH VIÊN / NỀN TẢNG: 2 ô chia đều + ghi chú bên phải */}
+          <div className="flex flex-col sm:flex-row sm:items-start gap-2 mt-2">
+            <div className="grid grid-cols-2 gap-1 w-full sm:w-72 shrink-0">
+              {[
+                { key: 'member', label: isVi ? 'THÀNH VIÊN' : 'MEMBERS' },
+                { key: 'platform', label: isVi ? 'NỀN TẢNG' : 'PLATFORM' },
+              ].map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  aria-pressed={channel === tab.key}
+                  onClick={() => setChannel(tab.key)}
+                  className={`p-2 border-2 border-red-600 font-bold text-base transition-colors ${
+                    channel === tab.key ? 'bg-red-600 text-white' : 'bg-white text-red-600 hover:bg-red-50'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex-1 text-sm text-amber-600 leading-snug">
+              {isVi ? (
+                <>
+                  <p>- Chọn THÀNH VIÊN là hiện danh sách những bài đăng của tài khoản thành viên.</p>
+                  <p>- Chọn NỀN TẢNG là hiện danh sách những bài đăng mà người đăng bài đăng ký Nền tảng làm đại lý đại diện bán trực tiếp để bán, mua. Những bài đăng này được lưu trữ ở khu vực riêng và Nền tảng phải đi khảo sát trực tiếp, quy trình chất lượng … rồi ấn DUYỆT mới hiển thị vào khu vực NỀN TẢNG này (Nền tảng bán).</p>
+                </>
+              ) : (
+                <>
+                  <p>- MEMBERS shows the posts of member accounts.</p>
+                  <p>- PLATFORM shows posts whose owners registered the Platform as their direct sales agent. These posts are kept in a separate area and only appear here after the Platform has surveyed them on site, checked the quality process … and APPROVED them (sold by the Platform).</p>
+                </>
+              )}
+            </div>
           </div>
 
           {/* Search section */}
@@ -515,9 +536,9 @@ export default function ListOfGoodsPage() {
                           lineHeight: 1.25,
                           fontWeight: "bold",
                         }}>
-                          {product.listingType ? <p style={{ margin: "2px 0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{product.listingType.toUpperCase()}</p> : null}
-                          {product.categoryType ? <p style={{ margin: "2px 0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{product.categoryType}</p> : null}
-                          {(product.conditionType || product.status) ? <p style={{ margin: "2px 0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{product.conditionType || product.status}</p> : null}
+                          {product.listingType ? <p style={{ margin: "2px 0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{filterLabel(findCategoryLabel, product.listingType.toUpperCase())}</p> : null}
+                          {product.categoryType ? <p style={{ margin: "2px 0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{filterLabel(findSubCategoryLabel, product.categoryType)}</p> : null}
+                          {(product.conditionType || product.status) ? <p style={{ margin: "2px 0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{product.conditionType ? filterLabel(findConditionLabel, product.conditionType) : product.status}</p> : null}
                           {(product.goodsAddress || product.address || product.province) ? <p style={{ margin: "2px 0", overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflowWrap: "anywhere" }}>{product.goodsAddress || product.address || product.province}</p> : null}
                           {getProductQuantity(product) ? <p style={{ margin: "2px 0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{getProductQuantity(product)}</p> : null}
                         </div>

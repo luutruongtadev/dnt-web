@@ -17,6 +17,7 @@ export const PRODUCT_DRAFT_FILE_FIELDS = [
   "regProductAdCertFile",
   "regPersonalBrandProductProfile",
   "regPersonalBrandCertFile",
+  "foodSafetyCertFile",
 ]
 
 export const ITEM_DRAFT_FILE_FIELDS = [
@@ -24,6 +25,8 @@ export const ITEM_DRAFT_FILE_FIELDS = [
   "videoFile",
   "qualityInfoFile",
   "warrantyPolicyFile",
+  "returnPolicyFile",
+  "plateRevocationFile",
 ]
 
 const openGoodsDraftDb = () =>

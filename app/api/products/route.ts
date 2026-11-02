@@ -4,6 +4,9 @@ import { toStrapi } from "@/lib/api/rest";
 import { mediaByRelatedId, mediaFieldsByRelatedId } from "@/lib/api/media";
 import { createProductFromBody } from "@/lib/api/product-write";
 
+// Trạng thái bài đăng ủy thác sau khi Nền tảng khảo sát thực tế và ấn DUYỆT.
+const PLATFORM_APPROVED_STATUS = "platform_approved";
+
 function jsonBig(payload: unknown, init?: ResponseInit) {
   const body = JSON.stringify(payload, (_k, v) =>
     typeof v === "bigint" ? v.toString() : v
@@ -30,9 +33,20 @@ export async function GET(req: NextRequest) {
   };
   eq("listingType", "listing_type");
 
-  // channel=platform -> only posts registered for the platform to act as agent
-  // (trust_platform); the default/member channel shows every published post.
-  if (sp.get("channel") === "platform") where.trust_platform = true;
+  // THÀNH VIÊN / NỀN TẢNG:
+  // - channel=platform -> bài đăng ủy thác Nền tảng làm đại lý (trust_platform) VÀ đã được
+  //   Nền tảng khảo sát, ấn DUYỆT (status = PLATFORM_APPROVED_STATUS).
+  // - channel=member   -> bài đăng của tài khoản thành viên; bài ủy thác được lưu ở khu vực
+  //   riêng nên không hiện ở đây.
+  // - không truyền channel -> tất cả (giữ tương thích cho màn hình khác).
+  const and: Record<string, unknown>[] = [];
+  const channel = sp.get("channel");
+  if (channel === "platform") {
+    where.trust_platform = true;
+    where.status = PLATFORM_APPROVED_STATUS;
+  } else if (channel === "member") {
+    and.push({ OR: [{ trust_platform: null }, { trust_platform: false }] });
+  }
 
   // FOOD_DRINK is the merged "THỰC PHẨM" category. For backward compat, also match
   // existing products stored as "FOOD" or "DRINK" (before the categories were merged).
@@ -47,12 +61,15 @@ export async function GET(req: NextRequest) {
   eq("nation", "nation");
   eq("province", "province");
   if (name) {
-    where.OR = [
-      { custom_id: { contains: name, mode: "insensitive" } },
-      { address: { contains: name, mode: "insensitive" } },
-      { person_in_charge: { contains: name, mode: "insensitive" } },
-    ];
+    and.push({
+      OR: [
+        { custom_id: { contains: name, mode: "insensitive" } },
+        { address: { contains: name, mode: "insensitive" } },
+        { person_in_charge: { contains: name, mode: "insensitive" } },
+      ],
+    });
   }
+  if (and.length) where.AND = and;
 
   const [total, rows] = await Promise.all([
     prisma.products.count({ where }),

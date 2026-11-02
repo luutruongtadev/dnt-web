@@ -16,10 +16,12 @@ const PRODUCT_FILE_FIELDS = [
   'regLivestreamProductProfile', 'regLivestreamCertFile',
   'regProductAdCompanyProfile', 'regProductAdCertFile',
   'regPersonalBrandProductProfile', 'regPersonalBrandCertFile',
+  'foodSafetyCertFile',
 ];
 
 const ITEM_FILE_FIELDS = [
-  'image', 'videoFile', 'qualityInfoFile', 'warrantyPolicyFile'
+  'image', 'videoFile', 'qualityInfoFile', 'warrantyPolicyFile',
+  'returnPolicyFile', 'plateRevocationFile',
 ];
 
 /**
