@@ -391,3 +391,61 @@ export const templateMinTrustDeposit = (template, items) => {
   return Math.min(Math.max(total * 0.1, totalDeposit), TRUST_DEPOSIT_CAP)
 }
 
+
+// ---------- Mẫu PHẾ LIỆU (mẫu 1) — chỉ dùng để HIỂN THỊ ở trang 6 - CHI TIẾT HÀNG HÓA ----------
+// Bố cục giống ScrapSaleProductGrid: 1 LẦN (sheet "...PHẾ LIỆU 1") và 1 NĂM (sheet "...PHẾ LI (2)").
+const scrapTotal = lineTotal("quantityEstimated")
+const scrapHead = (yearly) => [
+  nameCol("TÊN PHẾ LIỆU"),
+  ...basicInfoCols,
+  photoCol,
+  videoCol,
+  qualityCol(),
+  col("THỜI LƯỢNG THỰC HIỆN", "fixed", { key: "contractDurationMultiplicity", required: true, format: (v) => (v === "one-year" ? "1 NĂM" : "1 LẦN") }),
+  col(yearly ? "THỜI GIAN NHIỀU NHẤT ĐỂ GIAO NHẬN HÀNG LẦN ĐẦU SAU KHI CHẤP NHẬN" : "THỜI GIAN NHIỀU NHẤT ĐỂ GIAO NHẬN HÀNG SAU KHI CHẤP NHẬN", "days", { key: "maxDeliveryDaysAfterAcceptance", required: true }),
+  col("ĐỊA ĐIỂM GIAO HÀNG", "fixed", { key: "handoverLocation", required: true }),
+  invoiceCol(),
+]
+
+export const SCRAP_DETAIL_TEMPLATES = {
+  ONE_TIME: {
+    id: "scrap-one-time",
+    columns: [
+      ...scrapHead(false),
+      col("SỐ LƯỢNG ƯỚC LƯỢNG", "number", { key: "quantityEstimated", required: true }),
+      col("ĐƠN VỊ TÍNH", "text", { key: "unit", required: true }),
+      marketPriceCol(),
+      askingPriceCol(),
+      col("TỔNG THÀNH TIỀN ƯỚC TÍNH", "computed", { key: "totalEstimated", compute: scrapTotal }),
+      col("YÊU CẦU ĐẶT CỌC, KÝ QUỸ", "money", { key: "depositRequirement", required: true }),
+      col("TỔNG THÀNH TIỀN ƯỚC TÍNH CÒN LẠI CẦN THANH TOÁN", "computed", { key: "remainingPayment", required: true, compute: remaining(scrapTotal) }),
+      noteCol(),
+      ...autoPriceCols,
+    ],
+  },
+  ONE_YEAR: {
+    id: "scrap-one-year",
+    columns: [
+      ...scrapHead(true),
+      col("SỐ LƯỢNG TỒN KHO", "number", { key: "quantityStock", required: true }),
+      col("SỐ LƯỢNG HÀNG THÁNG", "number", { key: "quantityMonthly", required: true }),
+      col("ĐƠN VỊ TÍNH", "text", { key: "unit", required: true }),
+      marketPriceCol(),
+      askingPriceCol(),
+      col("YÊU CẦU ĐẶT CỌC, KÝ QUỸ CHO HỢP ĐỒNG", "money", { key: "depositRequirement", required: true }),
+      noteCol(),
+      ...autoPriceCols,
+    ],
+  },
+}
+
+// Mẫu để hiển thị một bài đăng đã lưu (null = bài đăng cũ, dùng bảng mặc định)
+export const getDetailTemplate = (product, items = []) => {
+  const listing = String(product.listingType || "").toUpperCase()
+  const sub = String(product.categoryType || "").toUpperCase()
+  const cond = String(product.conditionType || "").toUpperCase()
+  if (listing === "SALE" && sub === "GOODS" && cond === "SCRAP") {
+    return items[0]?.contractDurationMultiplicity === "one-year" ? SCRAP_DETAIL_TEMPLATES.ONE_YEAR : SCRAP_DETAIL_TEMPLATES.ONE_TIME
+  }
+  return getSalePostTemplate(listing, sub, cond)
+}
