@@ -1,4 +1,4 @@
-import { getUserCurrency, toNumber } from "./currency"
+import { ASKING_CURRENCY, toNumber } from "./currency"
 
 // Các mẫu ĐĂNG BÀI MỚI của danh mục HÀNG BÁN (file "19_10_2026 - ĐĂNG BÀI MỚI tiếp.xlsx").
 // Tên sheet = số mẫu ở cột "ĐĂNG BÀI MỚI" của sheet "Bộ lọc":
@@ -346,7 +346,7 @@ export const getSalePostTemplate = (categoryEn, subEn, conditionEn) => {
 const FILE_TYPES = new Set(["photo", "video", "upload"])
 
 export const emptyTemplateItem = (template, id) => {
-  const item = { id, templateId: template.id, askingCurrency: getUserCurrency().code }
+  const item = { id, templateId: template.id, askingCurrency: ASKING_CURRENCY }
   template.columns.forEach((c) => {
     if (c.type === "computed" || c.type === "invoice") return
     item[c.key] = FILE_TYPES.has(c.type) ? null : c.type === "select" ? c.options[0].value : ""

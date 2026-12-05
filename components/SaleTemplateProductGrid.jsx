@@ -4,7 +4,7 @@ import PropTypes from "prop-types";
 import NumberInput from "./atoms/NumberInput";
 import { MoneyCell, ComputedMoneyCell, cellCls } from "./molecules/MoneyCells";
 import LiveCaptureModal from "./molecules/LiveCaptureModal";
-import { currencyLabel, getUserCurrency } from "../utils/currency";
+import { ASKING_CURRENCY } from "../utils/currency";
 import { INVOICE_LABEL, invoiceTypeForAccount } from "../utils/scrapSalePost";
 import { DURATION_PARTS, emptyTemplateItem, formatDuration, parseDuration } from "../utils/salePostTemplates";
 
@@ -60,9 +60,7 @@ DurationInput.propTypes = { value: PropTypes.string, onChange: PropTypes.func.is
 export default function SaleTemplateProductGrid({ template, products = [], onItemsChange, accountType = "ca_nhan" }) {
   const items = products.length ? products : [emptyTemplateItem(template, 1)];
   const invoiceType = invoiceTypeForAccount(accountType);
-  // ĐƠN GIÁ MONG MUỐN: chọn 1 trong 2 đồng tiền — tiền tệ của quốc gia đăng ký hoặc USD (cố định)
-  const userCurrency = getUserCurrency().code;
-  const askingCurrencies = userCurrency === "USD" ? ["USD"] : [userCurrency, "USD"];
+  // ĐƠN GIÁ MONG MUỐN: chỉ dùng VNĐ (đã bỏ USD theo DNT-261)
   const [cameraModal, setCameraModal] = useState({ open: false, mode: null, itemId: null, field: null });
 
   // Hóa đơn luôn đồng bộ theo loại tài khoản
@@ -119,16 +117,7 @@ export default function SaleTemplateProductGrid({ template, products = [], onIte
         return <MoneyCell value={value} onChange={(e) => set(e.target.value)} />;
       case "asking":
         return (
-          <MoneyCell value={value} onChange={(e) => set(e.target.value)} currency={item.askingCurrency || userCurrency}>
-            <div className="flex items-center justify-end gap-3 text-xs">
-              {askingCurrencies.map((cur) => (
-                <label key={cur} className="flex items-center gap-1 cursor-pointer">
-                  <input type="radio" name={`askingCurrency-${template.id}-${item.id}`} checked={(item.askingCurrency || userCurrency) === cur} onChange={() => updateItem(item.id, "askingCurrency", cur)} />
-                  {currencyLabel(cur)}
-                </label>
-              ))}
-            </div>
-          </MoneyCell>
+          <MoneyCell value={value} onChange={(e) => set(e.target.value)} currency={ASKING_CURRENCY} />
         );
       case "computed":
         return <ComputedMoneyCell value={column.compute(item)} />;

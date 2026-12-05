@@ -1,4 +1,4 @@
-import { getUserCurrency, toNumber } from "./currency"
+import { ASKING_CURRENCY, toNumber } from "./currency"
 
 // Mẫu đăng bài HÀNG BÁN - HÀNG HÓA - PHẾ LIỆU. Bảng mục 2 có 2 bố cục:
 // Sheet "...PHẾ LIỆU 1"  -> THỜI LƯỢNG THỰC HIỆN = 1 LẦN (bán một lần, có tổng thành tiền ước tính)
@@ -26,7 +26,7 @@ export const emptyScrapItem = (id, duration = SCRAP_DURATION.ONE_TIME) => ({
   unit: "",
   unitMarketPrice: "",
   unitAskingPrice: "",
-  askingCurrency: getUserCurrency().code,
+  askingCurrency: ASKING_CURRENCY,
   depositRequirement: "",
   note: "",
   autoAcceptPrice: "",

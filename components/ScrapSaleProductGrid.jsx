@@ -4,7 +4,7 @@ import PropTypes from "prop-types";
 import NumberInput from "./atoms/NumberInput";
 import { MoneyCell, ComputedMoneyCell, cellCls } from "./molecules/MoneyCells";
 import LiveCaptureModal from "./molecules/LiveCaptureModal";
-import { currencyLabel, getUserCurrency } from "../utils/currency";
+import { ASKING_CURRENCY } from "../utils/currency";
 import { SCRAP_DURATION, INVOICE_LABEL, emptyScrapItem, estimatedTotal, invoiceTypeForAccount, remainingPayment } from "../utils/scrapSalePost";
 
 // Bảng mục 2 của mẫu đăng bài HÀNG BÁN - HÀNG HÓA - PHẾ LIỆU.
@@ -18,9 +18,7 @@ export default function ScrapSaleProductGrid({ products = [], onItemsChange, acc
   const duration = items[0]?.contractDurationMultiplicity || SCRAP_DURATION.ONE_TIME;
   const isYearly = duration === SCRAP_DURATION.ONE_YEAR;
   const invoiceType = invoiceTypeForAccount(accountType);
-  // ĐƠN GIÁ MONG MUỐN: chọn 1 trong 2 đồng tiền — tiền tệ của quốc gia đăng ký hoặc USD (cố định)
-  const userCurrency = getUserCurrency().code;
-  const askingCurrencies = userCurrency === "USD" ? ["USD"] : [userCurrency, "USD"];
+  // ĐƠN GIÁ MONG MUỐN: chỉ dùng VNĐ (đã bỏ USD theo DNT-261)
 
   const [cameraModal, setCameraModal] = useState({ open: false, mode: null, itemId: null });
 
@@ -143,16 +141,7 @@ export default function ScrapSaleProductGrid({ products = [], onItemsChange, acc
       header: "ĐƠN GIÁ MONG MUỐN ĐÃ BAO GỒM TIỀN THUẾ",
       required: true,
       render: (item) => (
-        <MoneyCell value={item.unitAskingPrice} onChange={(e) => updateItem(item.id, "unitAskingPrice", e.target.value)} currency={item.askingCurrency || userCurrency}>
-          <div className="flex items-center justify-end gap-3 text-xs">
-            {askingCurrencies.map((cur) => (
-              <label key={cur} className="flex items-center gap-1 cursor-pointer">
-                <input type="radio" name={`askingCurrency-${item.id}`} checked={(item.askingCurrency || userCurrency) === cur} onChange={() => updateItem(item.id, "askingCurrency", cur)} />
-                {currencyLabel(cur)}
-              </label>
-            ))}
-          </div>
-        </MoneyCell>
+        <MoneyCell value={item.unitAskingPrice} onChange={(e) => updateItem(item.id, "unitAskingPrice", e.target.value)} currency={ASKING_CURRENCY} />
       ),
     },
     ...(isYearly
