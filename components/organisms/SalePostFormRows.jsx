@@ -9,7 +9,7 @@ import Select from "../atoms/Select"
 import { SALE_MODES, POST_DISPLAY_FEE_DEFAULT } from "../../utils/scrapSalePost"
 import { getCondition } from "../../constants/filterConstants"
 import { getUserCountry } from "../../utils/user"
-import { convertD, currencyLabel, formatMoney, getUserCurrency, toNumber } from "../../utils/currency"
+import { POST_DISPLAY_CURRENCY, convertD, currencyLabel, formatMoney, toNumber } from "../../utils/currency"
 
 // Khung chung của các mẫu ĐĂNG BÀI MỚI danh mục HÀNG BÁN: mục 1 (bộ lọc), mục 2 (bảng hàng hóa — truyền vào qua `grid`)
 // và các mục 3 → 12 + ô tick ủy thác. Khác biệt nhỏ giữa các sheet được truyền qua `options`:
@@ -26,8 +26,8 @@ const SURVEY_HOLD_D = 50000
 const labelCls = "col-span-6 border-r border-gray-300 p-2 flex items-center font-medium"
 
 function ConvertedD({ value }) {
-  // Quy đổi sang tiền tệ của quốc gia người dùng đăng ký
-  const { code } = getUserCurrency()
+  // Quy đổi sang VNĐ (DNT-261)
+  const code = POST_DISPLAY_CURRENCY
   return <div className="text-xs text-gray-600">{currencyLabel(code)} {formatMoney(convertD(value, code), code) || "………"} <span className="italic">(tự động quy đổi)</span></div>
 }
 

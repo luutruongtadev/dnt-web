@@ -11,8 +11,13 @@ const RATE_BY_COUNTRY = new Map(COUNTRY_CURRENCY_RATES.map(([country, code, rate
 
 export const DEFAULT_CURRENCY = { country: "Vietnam", code: "VND", rate: 1 }
 
-// ĐƠN GIÁ MONG MUỐN chỉ niêm yết bằng VNĐ (luật không cho phép niêm yết bằng ngoại tệ như USD)
+// Mẫu ĐĂNG BÀI MỚI chỉ dùng VNĐ (luật không cho phép niêm yết bằng ngoại tệ như USD — DNT-261):
+// ĐƠN GIÁ MONG MUỐN niêm yết bằng VNĐ và mọi ô số D đều hiển thị quy đổi sang VNĐ
 export const ASKING_CURRENCY = DEFAULT_CURRENCY.code
+export const POST_DISPLAY_CURRENCY = DEFAULT_CURRENCY.code
+
+// Quốc gia đặt hàng hóa có phải Vietnam không (chưa chọn quốc gia -> không)
+export const isVietnam = (country) => Boolean(String(country || "").trim()) && getCurrencyByCountry(country).code === DEFAULT_CURRENCY.code
 
 // Đơn vị tiền tệ của một quốc gia; không có trong bảng thì dùng VNĐ
 export const getCurrencyByCountry = (country) => {

@@ -309,9 +309,9 @@ export default function NewGoodPostPage() {
               options={saleTemplate ? { ...saleTemplate, trustDepositCap: TRUST_DEPOSIT_CAP } : { showSurveyHold: true }}
               grid={
                 saleTemplate ? (
-                  <SaleTemplateProductGrid key={saleTemplate.id} template={saleTemplate} products={goodsItems.every(itemMatchesForm) ? goodsItems : []} onItemsChange={handleItemsChange} accountType={accountType} />
+                  <SaleTemplateProductGrid key={saleTemplate.id} template={saleTemplate} products={goodsItems.every(itemMatchesForm) ? goodsItems : []} onItemsChange={handleItemsChange} accountType={accountType} goodsCountry={selectedCountry} />
                 ) : (
-                  <ScrapSaleProductGrid products={goodsItems} onItemsChange={handleItemsChange} accountType={accountType} />
+                  <ScrapSaleProductGrid products={goodsItems} onItemsChange={handleItemsChange} accountType={accountType} goodsCountry={selectedCountry} />
                 )
               }
             />

@@ -4,7 +4,7 @@ import PropTypes from "prop-types";
 import NumberInput from "./atoms/NumberInput";
 import { MoneyCell, ComputedMoneyCell, cellCls } from "./molecules/MoneyCells";
 import LiveCaptureModal from "./molecules/LiveCaptureModal";
-import { ASKING_CURRENCY } from "../utils/currency";
+import { ASKING_CURRENCY, isVietnam } from "../utils/currency";
 import { INVOICE_LABEL, invoiceTypeForAccount } from "../utils/scrapSalePost";
 import { DURATION_PARTS, emptyTemplateItem, formatDuration, parseDuration } from "../utils/salePostTemplates";
 
@@ -57,10 +57,11 @@ function DurationInput({ value, onChange }) {
 
 DurationInput.propTypes = { value: PropTypes.string, onChange: PropTypes.func.isRequired };
 
-export default function SaleTemplateProductGrid({ template, products = [], onItemsChange, accountType = "ca_nhan" }) {
+export default function SaleTemplateProductGrid({ template, products = [], onItemsChange, accountType = "ca_nhan", goodsCountry = "" }) {
   const items = products.length ? products : [emptyTemplateItem(template, 1)];
   const invoiceType = invoiceTypeForAccount(accountType);
-  // ĐƠN GIÁ MONG MUỐN: chỉ dùng VNĐ (đã bỏ USD theo DNT-261)
+  // ĐƠN GIÁ MONG MUỐN: chỉ dùng VNĐ (đã bỏ USD theo DNT-261); chỉ hiện quy đổi VNĐ khi quốc gia đặt hàng hóa ở mục 1 là Vietnam
+  const showAskingConversion = isVietnam(goodsCountry);
   const [cameraModal, setCameraModal] = useState({ open: false, mode: null, itemId: null, field: null });
 
   // Hóa đơn luôn đồng bộ theo loại tài khoản
@@ -117,7 +118,7 @@ export default function SaleTemplateProductGrid({ template, products = [], onIte
         return <MoneyCell value={value} onChange={(e) => set(e.target.value)} />;
       case "asking":
         return (
-          <MoneyCell value={value} onChange={(e) => set(e.target.value)} currency={ASKING_CURRENCY} />
+          <MoneyCell value={value} onChange={(e) => set(e.target.value)} currency={ASKING_CURRENCY} showConversion={showAskingConversion} />
         );
       case "computed":
         return <ComputedMoneyCell value={column.compute(item)} />;
@@ -220,4 +221,5 @@ SaleTemplateProductGrid.propTypes = {
   products: PropTypes.array,
   onItemsChange: PropTypes.func.isRequired,
   accountType: PropTypes.string,
+  goodsCountry: PropTypes.string,
 };

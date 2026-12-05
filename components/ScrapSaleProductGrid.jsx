@@ -4,7 +4,7 @@ import PropTypes from "prop-types";
 import NumberInput from "./atoms/NumberInput";
 import { MoneyCell, ComputedMoneyCell, cellCls } from "./molecules/MoneyCells";
 import LiveCaptureModal from "./molecules/LiveCaptureModal";
-import { ASKING_CURRENCY } from "../utils/currency";
+import { ASKING_CURRENCY, isVietnam } from "../utils/currency";
 import { SCRAP_DURATION, INVOICE_LABEL, emptyScrapItem, estimatedTotal, invoiceTypeForAccount, remainingPayment } from "../utils/scrapSalePost";
 
 // Bảng mục 2 của mẫu đăng bài HÀNG BÁN - HÀNG HÓA - PHẾ LIỆU.
@@ -13,12 +13,13 @@ import { SCRAP_DURATION, INVOICE_LABEL, emptyScrapItem, estimatedTotal, invoiceT
 
 const inputCls = `w-full ${cellCls} p-2`;
 
-export default function ScrapSaleProductGrid({ products = [], onItemsChange, accountType = "ca_nhan" }) {
+export default function ScrapSaleProductGrid({ products = [], onItemsChange, accountType = "ca_nhan", goodsCountry = "" }) {
   const items = products.length ? products : [emptyScrapItem(1)];
   const duration = items[0]?.contractDurationMultiplicity || SCRAP_DURATION.ONE_TIME;
   const isYearly = duration === SCRAP_DURATION.ONE_YEAR;
   const invoiceType = invoiceTypeForAccount(accountType);
-  // ĐƠN GIÁ MONG MUỐN: chỉ dùng VNĐ (đã bỏ USD theo DNT-261)
+  // ĐƠN GIÁ MONG MUỐN: chỉ dùng VNĐ (đã bỏ USD theo DNT-261); chỉ hiện quy đổi VNĐ khi quốc gia đặt hàng hóa ở mục 1 là Vietnam
+  const showAskingConversion = isVietnam(goodsCountry);
 
   const [cameraModal, setCameraModal] = useState({ open: false, mode: null, itemId: null });
 
@@ -141,7 +142,7 @@ export default function ScrapSaleProductGrid({ products = [], onItemsChange, acc
       header: "ĐƠN GIÁ MONG MUỐN ĐÃ BAO GỒM TIỀN THUẾ",
       required: true,
       render: (item) => (
-        <MoneyCell value={item.unitAskingPrice} onChange={(e) => updateItem(item.id, "unitAskingPrice", e.target.value)} currency={ASKING_CURRENCY} />
+        <MoneyCell value={item.unitAskingPrice} onChange={(e) => updateItem(item.id, "unitAskingPrice", e.target.value)} currency={ASKING_CURRENCY} showConversion={showAskingConversion} />
       ),
     },
     ...(isYearly
@@ -209,4 +210,5 @@ ScrapSaleProductGrid.propTypes = {
   products: PropTypes.array,
   onItemsChange: PropTypes.func.isRequired,
   accountType: PropTypes.string,
+  goodsCountry: PropTypes.string,
 };
