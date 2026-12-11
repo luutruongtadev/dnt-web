@@ -26,8 +26,24 @@ const PRODUCT_COLS = new Set(
 );
 
 const ITEM_COLS = new Set(
-  "row_index name model size color warranty_change_days warranty_repair_days repair_warranty_retention_percent max_delivery_days_after_acceptance handover_location contract_duration_multiplicity contract_duration_unit direct_payment deposit_requirement_direct payment_via_wallet deposit_requirement_wallet vat quantity_minimum unit unit_market_price unit_asking_price amount_desired auto_accept_price shape time_user_must_pay_after_delivery auto_reject_price quantity_min_require auto_accept_price_low auto_reject_price_low invoice_type payment_via_platform deposit_requirement quantity_estimated quantity_stock quantity_monthly asking_currency total_estimated remaining_payment quality_info_text note".split(" ")
+  "row_index name model size color warranty_change_days warranty_repair_days repair_warranty_retention_percent max_delivery_days_after_acceptance handover_location contract_duration_multiplicity contract_duration_unit direct_payment deposit_requirement_direct payment_via_wallet deposit_requirement_wallet vat quantity_minimum unit unit_market_price unit_asking_price amount_desired auto_accept_price shape time_user_must_pay_after_delivery auto_reject_price quantity_min_require auto_accept_price_low auto_reject_price_low invoice_type payment_via_platform deposit_requirement quantity_estimated quantity_stock quantity_monthly asking_currency total_estimated remaining_payment quality_info_text note hs_code contract_sign_days shipment_days export_port incoterm payment_method payment_conditions buyer_payment_request_days inspection_agency inspection_cost_by cargo_insurance insurance_cost_by deposit_percent".split(" ")
 );
+
+// Integer item columns: form inputs send numbers as strings, Prisma Int needs a number.
+const INT_COLS = new Set([
+  "row_index", "warranty_change_days", "warranty_repair_days", "max_delivery_days_after_acceptance",
+  "quantity_minimum", "time_user_must_pay_after_delivery", "quantity_min_require",
+  "contract_sign_days", "shipment_days", "buyer_payment_request_days",
+]);
+
+function coerce(col: string, v: unknown): unknown {
+  if (BOOL_COLS.has(col)) return v === true || v === "true" || v === "1";
+  if (INT_COLS.has(col) && typeof v === "string") {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.trunc(n) : undefined;
+  }
+  return v;
+}
 
 function mapToColumns(raw: Record<string, unknown>, allowed: Set<string>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -36,7 +52,8 @@ function mapToColumns(raw: Record<string, unknown>, allowed: Set<string>): Recor
     if (v === "" || v === undefined || v === null) continue;
     const col = snake(k);
     if (!allowed.has(col)) continue;
-    out[col] = BOOL_COLS.has(col) ? v === true || v === "true" || v === "1" : v;
+    const value = coerce(col, v);
+    if (value !== undefined) out[col] = value;
   }
   return out;
 }

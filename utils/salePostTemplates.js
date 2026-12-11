@@ -1,4 +1,4 @@
-import { ASKING_CURRENCY, toNumber } from "./currency"
+import { toD, toNumber } from "./currency"
 
 // Các mẫu ĐĂNG BÀI MỚI của danh mục HÀNG BÁN (file "19_10_2026 - ĐĂNG BÀI MỚI tiếp.xlsx").
 // Tên sheet = số mẫu ở cột "ĐĂNG BÀI MỚI" của sheet "Bộ lọc":
@@ -9,6 +9,8 @@ import { ASKING_CURRENCY, toNumber } from "./currency"
 //   18          PHƯƠNG TIỆN - PHẾ LIỆU
 //   19          PHƯƠNG TIỆN - MỚI
 //   20, 21      PHƯƠNG TIỆN - CŨ / CHƯA SỬ DỤNG
+//   24 … 27     XUẤT KHẨU (file "11 12 2026 - ĐĂNG BÀI MỚI - HÀNG BÁN.xlsx", DNT-261): sheet "(DN)" cho DOANH NGHIỆP
+//               tự xuất khẩu, sheet "(CN-HKD-ỦY THAC)" cho CÁ NHÂN / HỘ KINH DOANH hoặc DOANH NGHIỆP tick ủy thác
 // (HÀNG HÓA - PHẾ LIỆU, mẫu 1, dùng ScrapSaleProductGrid riêng.)
 //
 // Mỗi mẫu mô tả các cột của bảng mục 2 (theo đúng thứ tự trong sheet) và vài khác biệt nhỏ ở các mục 3 → 12.
@@ -51,7 +53,8 @@ const lineTotal = (quantityKey) => (item) => toNumber(item[quantityKey]) * toNum
 const remaining = (totalFn) => (item) => totalFn(item) - toNumber(item.depositRequirement)
 
 // ---------- Cột dùng chung ----------
-// type: text | textarea | number | days | money | asking | computed | photo | video | textUpload | upload | duration | select | fixed | invoice
+// type: text | textarea | number | days | money | asking | computed | photo | video | textUpload | upload | duration | select | fixed | invoice | depositPercent
+// select có `placeholder: true` để trống tới khi người đăng tự chọn ("(Chọn)" trong sheet)
 const col = (header, type, extra = {}) => ({ header, type, ...extra })
 
 const nameCol = (header) => col(header, "text", { key: "name", required: true })
@@ -317,12 +320,155 @@ const VEHICLE_USED = {
   itemTotal: vehicleQtyTotal,
 }
 
-export const SALE_POST_TEMPLATES = { GOODS_NEW, GOODS_USED, FOOD_DRINK, LAND_HOUSE, VEHICLE_SCRAP, VEHICLE_NEW, VEHICLE_USED }
+// ---------- XUẤT KHẨU (mẫu 24 → 27, mọi tình trạng PHẾ LIỆU / MỚI / CŨ / CHƯA SỬ DỤNG) ----------
+// Hai biến thể dùng chung id và tên ô để đổi qua lại (tick / bỏ tick ủy thác) mà không mất dữ liệu đã nhập.
+export const EXPORT_DURATION_OPTIONS = [
+  { value: "one-time", label: "1 LẦN (bán xong thì TỰ ĐỘNG ĐÓNG bài đăng)" },
+  { value: "many-times", label: "NHIỀU LẦN (chủ PHẢI tự đóng bài đăng)" },
+]
+const INCOTERMS = opts("FOB", "CIF", "CFR", "FAS", "CIP", "FCA", "CPT", "EXW", "DAP", "DPU", "DDP")
+// CIF, CIP: bên bán mua bảo hiểm hàng hóa
+const INSURED_INCOTERMS = new Set(["CIF", "CIP"])
+const INSPECTION_AGENCIES = opts("SGS", "VINACONTROL", "VERITAS", "BUREAU", "INTERTEK")
+const COST_PARTY = opts("BÊN BÁN", "BÊN MUA", "50% BÊN BÁN - 50% BÊN MUA")
+const EXPORT_PAYMENT_CONDITIONS = [
+  "- Tờ khai hải quan thông quan TẠI CẢNG ĐI.",
+  "- Vận đơn.",
+  "- Chứng thư giám định hàng hóa TẠI CẢNG ĐI đúng theo thỏa thuận.",
+  "- Chứng thư giám định hàng hóa tại CẢNG ĐẾN đúng theo thỏa thuận.",
+].join("\n")
+export const EXPORT_DEPOSIT_PERCENT_MAX = 10
+
+const exportTotal = lineTotal("quantityMinimum")
+// Đặt cọc, ký quỹ 02 bên = % x thành tiền cho số lượng bán ít nhất (tính theo đồng tiền của dòng)
+const exportDeposit = (item) => (exportTotal(item) * toNumber(item.depositPercent)) / 100
+
+const exportGoodsCols = [
+  col("MÔ TẢ HÀNG HÓA", "text", { key: "name", required: true }),
+  col("MÃ HÀNG HS", "text", { key: "hsCode", required: true, note: "6 → 10 chữ số" }),
+  col("HÌNH DẠNG", "text", { key: "shape" }),
+  col("KÍCH THƯỚC", "text", { key: "size" }),
+  col("MÀU SẮC", "text", { key: "color" }),
+  photoCol,
+  videoCol,
+  col("TIÊU CHUẨN CHẤT LƯỢNG, QUY CÁCH ĐÓNG GÓI, THÔNG TIN HÀNG HÓA", "upload", { key: "qualityInfoFile", required: true }),
+  col("GIẤY PHÉP, CHỨNG NHẬN ĐI KÈM", "upload", { key: "licenseFile" }),
+  col("THỜI LƯỢNG THỰC HIỆN", "select", { key: "contractDurationMultiplicity", required: true, placeholder: true, options: EXPORT_DURATION_OPTIONS }),
+  col("THỜI GIAN NHIỀU NHẤT ĐỂ KÝ HỢP ĐỒNG SAU KHI CHẤP NHẬN", "days", { key: "contractSignDays", required: true }),
+  col("THỜI GIAN NHIỀU NHẤT ĐỂ GIAO HÀNG LÊN TÀU SAU KHI KÝ HỢP ĐỒNG", "days", { key: "shipmentDays", required: true }),
+  col("CẢNG XUẤT KHẨU", "text", { key: "exportPort", required: true }),
+]
+const inspectionCols = [
+  col("ĐƠN VỊ KIỂM ĐỊNH ĐỘC LẬP QUỐC TẾ", "select", { key: "inspectionAgency", required: true, placeholder: true, options: INSPECTION_AGENCIES }),
+  col("BÊN TRẢ CHI PHÍ THUÊ ĐƠN VỊ KIỂM ĐỊNH ĐỘC LẬP QUỐC TẾ", "select", { key: "inspectionCostBy", required: true, placeholder: true, options: COST_PARTY }),
+]
+const insuranceCostCol = (note) => col("BÊN TRẢ CHI PHÍ BẢO HIỂM HÀNG HÓA", "select", { key: "insuranceCostBy", required: true, placeholder: true, options: COST_PARTY, note })
+const exportPriceCols = [
+  col("SỐ LƯỢNG CÓ", "number", { key: "quantityStock", required: true }),
+  col("ĐƠN VỊ TÍNH", "text", { key: "unit", required: true }),
+  marketPriceCol("ĐƠN GIÁ THỊ TRƯỜNG"),
+  askingPriceCol("ĐƠN GIÁ MONG MUỐN"),
+  col("SỐ LƯỢNG BÁN ÍT NHẤT", "number", { key: "quantityMinimum", required: true }),
+  col("THÀNH TIỀN CHO SỐ LƯỢNG BÁN ÍT NHẤT", "computed", { key: "totalEstimated", compute: exportTotal }),
+  col("YÊU CẦU ĐẶT CỌC, KÝ QUỸ 02 BÊN CHO SỐ LƯỢNG BÁN ÍT NHẤT", "depositPercent", {
+    key: "depositPercent",
+    amountKey: "depositRequirement",
+    compute: exportDeposit,
+    required: true,
+    max: EXPORT_DEPOSIT_PERCENT_MAX,
+    note: "nhập số < 10 %, số tiền hiện theo nội tệ",
+  }),
+  noteCol(),
+  col("TỪ ĐƠN GIÁ NÀY TRỞ LÊN SẼ TỰ ĐỘNG DUYỆT ĐỒNG Ý", "money", { key: "autoAcceptPrice", note: "nhỏ hơn hoặc bằng đơn giá mong muốn" }),
+  col("TỪ ĐƠN GIÁ NÀY TRỞ XUỐNG SẼ TỰ ĐỘNG TỪ CHỐI", "money", { key: "autoRejectPrice", note: "nhỏ hơn đơn giá tự động duyệt" }),
+]
+
+const HS_CODE_RE = /^\d{6,10}$/
+const validateExportItem = (item) => {
+  const errors = []
+  const hs = String(item.hsCode || "").replace(/[\s.]/g, "")
+  if (hs && !HS_CODE_RE.test(hs)) errors.push("Mã HS gồm 6 → 10 chữ số")
+  if (item.depositPercent !== "" && item.depositPercent !== undefined && !(toNumber(item.depositPercent) >= 0 && toNumber(item.depositPercent) < EXPORT_DEPOSIT_PERCENT_MAX)) {
+    errors.push(`Yêu cầu đặt cọc, ký quỹ phải nhỏ hơn ${EXPORT_DEPOSIT_PERCENT_MAX}%`)
+  }
+  const asking = toNumber(item.unitAskingPrice)
+  const accept = item.autoAcceptPrice === "" || item.autoAcceptPrice === undefined ? null : toNumber(item.autoAcceptPrice)
+  const reject = item.autoRejectPrice === "" || item.autoRejectPrice === undefined ? null : toNumber(item.autoRejectPrice)
+  if (accept !== null && item.unitAskingPrice && accept > asking) errors.push("Đơn giá tự động duyệt phải nhỏ hơn hoặc bằng đơn giá mong muốn")
+  if (reject !== null && accept !== null && reject >= accept) errors.push("Đơn giá tự động từ chối phải nhỏ hơn đơn giá tự động duyệt")
+  if (reject !== null && accept === null && item.unitAskingPrice && reject >= asking) errors.push("Đơn giá tự động từ chối phải nhỏ hơn đơn giá mong muốn")
+  return errors.join(". ")
+}
+
+// Sheet "24, 25, 26, 27 (DN)": doanh nghiệp tự xuất khẩu, thanh toán bằng L/C, chọn điều kiện giao hàng
+const EXPORT_DN = {
+  id: "export",
+  variant: "dn",
+  sheet: "24, 25, 26, 27 (DN)",
+  title: "HÀNG BÁN - XUẤT KHẨU (DOANH NGHIỆP TỰ XUẤT KHẨU)",
+  fixedItemValues: {
+    paymentMethod: "THƯ TÍN DỤNG NGÂN HÀNG (L/C trả ngay - Irrevocable L/C at sight)",
+    paymentConditions: EXPORT_PAYMENT_CONDITIONS,
+  },
+  columns: [
+    ...exportGoodsCols,
+    col("ĐIỀU KIỆN GIAO HÀNG", "select", { key: "incoterm", required: true, placeholder: true, options: INCOTERMS }),
+    col("PHƯƠNG THỨC THANH TOÁN 100% TIỀN HÀNG KHÔNG BAO GỒM ĐẶT CỌC, KÝ QUỸ", "fixed", { key: "paymentMethod" }),
+    col("ĐIỀU KIỆN THANH TOÁN", "fixed", { key: "paymentConditions", required: true }),
+    ...inspectionCols,
+    col("BẢO HIỂM HÀNG HÓA", "select", { key: "cargoInsurance", required: true, placeholder: true, options: opts("CÓ", "KHÔNG"), note: "tự động chọn CÓ nếu điều kiện giao hàng là CIF, CIP" }),
+    insuranceCostCol("tự động chọn BÊN BÁN nếu điều kiện giao hàng là CIF, CIP"),
+    invoiceCol(),
+    ...exportPriceCols,
+  ],
+  // CIF, CIP: tự động chọn CÓ bảo hiểm, BÊN BÁN trả chi phí bảo hiểm
+  deriveItem: (item) => (INSURED_INCOTERMS.has(item.incoterm) ? { ...item, cargoInsurance: "CÓ", insuranceCostBy: "BÊN BÁN" } : item),
+  validateItem: validateExportItem,
+}
+
+// Sheet "24, 25, 26, 27 (CN-HKD-ỦY THAC)": giao FOB, trả trước cho Nền tảng, có bảo hiểm, ô ủy thác tự động tick
+const EXPORT_TRUST = {
+  id: "export",
+  variant: "trust",
+  sheet: "24, 25, 26, 27 (CN-HKD-ỦY THAC)",
+  title: "HÀNG BÁN - XUẤT KHẨU (CÁ NHÂN / HỘ KINH DOANH / ỦY THÁC)",
+  fixedItemValues: {
+    incoterm: "FOB",
+    paymentMethod: "TRẢ TRƯỚC CHO NỀN TẢNG",
+    paymentConditions: EXPORT_PAYMENT_CONDITIONS,
+    cargoInsurance: "CÓ",
+  },
+  columns: [
+    ...exportGoodsCols,
+    col("ĐIỀU KIỆN GIAO HÀNG", "fixed", { key: "incoterm", required: true }),
+    col("PHƯƠNG THỨC THANH TOÁN", "fixed", { key: "paymentMethod" }),
+    col("ĐIỀU KIỆN THANH TOÁN", "fixed", { key: "paymentConditions", required: true }),
+    col("THỜI GIAN NHIỀU NHẤT ĐỂ NGƯỜI MUA YÊU CẦU NỀN TẢNG THANH TOÁN CHÍNH THỨC CHO NGƯỜI BÁN SAU KHI NHẬN ĐƯỢC BỘ ĐIỀU KIỆN THANH TOÁN", "days", {
+      key: "buyerPaymentRequestDays",
+      required: true,
+    }),
+    ...inspectionCols,
+    col("BẢO HIỂM HÀNG HÓA", "fixed", { key: "cargoInsurance", required: true }),
+    insuranceCostCol(),
+    invoiceCol(),
+    ...exportPriceCols,
+  ],
+  validateItem: validateExportItem,
+}
+
+export const SALE_POST_TEMPLATES = { GOODS_NEW, GOODS_USED, FOOD_DRINK, LAND_HOUSE, VEHICLE_SCRAP, VEHICLE_NEW, VEHICLE_USED, EXPORT_DN, EXPORT_TRUST }
+
+// Mẫu XUẤT KHẨU theo loại tài khoản: doanh nghiệp không tick ủy thác tự xuất khẩu, còn lại xuất khẩu qua Nền tảng
+export const getExportTemplate = ({ accountType = "ca_nhan", trustPlatform = false } = {}) =>
+  accountType === "doanh_nghiep" && !trustPlatform ? EXPORT_DN : EXPORT_TRUST
 
 // Chọn mẫu theo bộ lọc mục 1 (DANH MỤC / PHÂN LOẠI / TÌNH TRẠNG). null = không có mẫu riêng.
-export const getSalePostTemplate = (categoryEn, subEn, conditionEn) => {
+// `account` ({ accountType, trustPlatform }) chỉ dùng để chọn biến thể của mẫu XUẤT KHẨU.
+export const getSalePostTemplate = (categoryEn, subEn, conditionEn, account = {}) => {
   if (categoryEn !== "SALE" || !subEn || !conditionEn) return null
   switch (subEn) {
+    case "EXPORT":
+      return getExportTemplate(account)
     case "GOODS":
       if (conditionEn === "NEW") return GOODS_NEW
       if (conditionEn === "OLD" || conditionEn === "UNUSED") return GOODS_USED
@@ -346,10 +492,11 @@ export const getSalePostTemplate = (categoryEn, subEn, conditionEn) => {
 const FILE_TYPES = new Set(["photo", "video", "upload"])
 
 export const emptyTemplateItem = (template, id) => {
-  const item = { id, templateId: template.id, askingCurrency: ASKING_CURRENCY }
+  // askingCurrency để trống: lấy đồng tiền mặc định của bài đăng (DNT-261)
+  const item = { id, templateId: template.id, askingCurrency: "" }
   template.columns.forEach((c) => {
     if (c.type === "computed" || c.type === "invoice") return
-    item[c.key] = FILE_TYPES.has(c.type) ? null : c.type === "select" ? c.options[0].value : ""
+    item[c.key] = FILE_TYPES.has(c.type) ? null : c.type === "select" && !c.placeholder ? c.options[0].value : ""
     if (c.type === "textUpload") item[c.fileKey] = null
   })
   return { ...item, ...(template.fixedItemValues || {}) }
@@ -367,7 +514,9 @@ export const templateItemPayload = (template, item, invoiceType) => {
   const out = { ...item, ...(template.fixedItemValues || {}) }
   template.columns.forEach((c) => {
     if (c.type === "computed") out[c.key] = c.compute(item)
+    if (c.type === "depositPercent") out[c.amountKey] = c.compute(item)
   })
+  if (out.hsCode) out.hsCode = String(out.hsCode).replace(/[\s.]/g, "")
   if (template.columns.some((c) => c.type === "invoice")) out.invoiceType = invoiceType
   if (!("totalEstimated" in out)) out.totalEstimated = templateItemTotal(template, item)
   return out
@@ -384,10 +533,17 @@ export const missingTemplateFields = (template, item) =>
     .map(({ c, idx }) => `(${idx + 1}) ${c.header}`)
 
 // KÝ QUỸ ủy thác: lớn hơn 10% tổng giá trị bài đăng, hoặc bằng tổng yêu cầu đặt cọc nếu nó lớn hơn 10% (và < 100 triệu)
+// Ký quỹ trừ từ VÍ nên tính bằng D: quy đổi từng dòng từ đồng tiền của dòng (askingCurrency) sang D
 export const TRUST_DEPOSIT_CAP = 100000000
+// Số tiền đặt cọc của một dòng (mẫu XUẤT KHẨU nhập theo %)
+export const templateItemDeposit = (template, item) => {
+  const pctCol = template.columns.find((c) => c.type === "depositPercent")
+  return pctCol ? pctCol.compute(item) : toNumber(item.depositRequirement)
+}
+
 export const templateMinTrustDeposit = (template, items) => {
-  const total = items.reduce((sum, it) => sum + templateItemTotal(template, it), 0)
-  const totalDeposit = items.reduce((sum, it) => sum + toNumber(it.depositRequirement), 0)
+  const total = items.reduce((sum, it) => sum + toD(templateItemTotal(template, it), it.askingCurrency), 0)
+  const totalDeposit = items.reduce((sum, it) => sum + toD(templateItemDeposit(template, it), it.askingCurrency), 0)
   return Math.min(Math.max(total * 0.1, totalDeposit), TRUST_DEPOSIT_CAP)
 }
 
@@ -447,5 +603,7 @@ export const getDetailTemplate = (product, items = []) => {
   if (listing === "SALE" && sub === "GOODS" && cond === "SCRAP") {
     return items[0]?.contractDurationMultiplicity === "one-year" ? SCRAP_DETAIL_TEMPLATES.ONE_YEAR : SCRAP_DETAIL_TEMPLATES.ONE_TIME
   }
+  // Trang chi tiết chưa cập nhật cho bài XUẤT KHẨU theo mẫu (DNT-261): giữ bảng mặc định như trước
+  if (sub === "EXPORT") return null
   return getSalePostTemplate(listing, sub, cond)
 }

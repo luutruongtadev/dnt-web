@@ -949,6 +949,19 @@ model product_items {
   remaining_payment                                    Decimal?                       @db.Decimal(10, 2)
   quality_info_text                                    String?
   note                                                 String?
+  hs_code                                              String?                        @db.VarChar(20)
+  contract_sign_days                                   Int?
+  shipment_days                                        Int?
+  export_port                                          String?                        @db.VarChar(255)
+  incoterm                                             String?                        @db.VarChar(16)
+  payment_method                                       String?                        @db.VarChar(255)
+  payment_conditions                                   String?
+  buyer_payment_request_days                           Int?
+  inspection_agency                                    String?                        @db.VarChar(255)
+  inspection_cost_by                                   String?                        @db.VarChar(255)
+  cargo_insurance                                      String?                        @db.VarChar(16)
+  insurance_cost_by                                    String?                        @db.VarChar(255)
+  deposit_percent                                      Decimal?                       @db.Decimal(10, 2)
   admin_users_product_items_created_by_idToadmin_users admin_users?                   @relation("product_items_created_by_idToadmin_users", fields: [created_by_id], references: [id], onUpdate: NoAction, map: "product_items_created_by_id_fk")
   admin_users_product_items_updated_by_idToadmin_users admin_users?                   @relation("product_items_updated_by_idToadmin_users", fields: [updated_by_id], references: [id], onUpdate: NoAction, map: "product_items_updated_by_id_fk")
   product_items_product_lnk                            product_items_product_lnk[]

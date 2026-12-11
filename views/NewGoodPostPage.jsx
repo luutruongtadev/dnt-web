@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import "../styles/Login.css"
 import { useNavigate } from '@/lib/router-compat'
@@ -13,8 +13,8 @@ import ScrapSaleProductGrid from "../components/ScrapSaleProductGrid.jsx"
 import SaleTemplateProductGrid from "../components/SaleTemplateProductGrid.jsx"
 import { SCRAP_DURATION, emptyScrapItem, estimatedTotal, invoiceTypeForAccount, minTrustDeposit, remainingPayment } from "../utils/scrapSalePost.js"
 import { TRUST_DEPOSIT_CAP, emptyTemplateItem, getSalePostTemplate, missingTemplateFields, templateItemPayload, templateMinTrustDeposit } from "../utils/salePostTemplates.js"
-import { getConditionList, getSubCategoryList, isSaleGoodsScrap } from "../constants/filterConstants.js"
-import { toNumber } from "../utils/currency.js"
+import { getConditionList, getSubCategoryList, isSaleExport, isSaleGoodsScrap } from "../constants/filterConstants.js"
+import { POST_FEE_MONEY_FIELDS, ceilMoney, convertD, currencyLabel, formatMoney, getPostCurrencies, getPostLocalCurrency, resolveItemCurrency, toD, toNumber } from "../utils/currency.js"
 import usePersistentColor from "../hooks/usePersistentColor.js"
 import useLocationSelection from "../hooks/useLocationSelection.js"
 import useGoodsForm from "../hooks/useGoodsForm.js"
@@ -33,8 +33,6 @@ export default function NewGoodPostPage() {
   const [draftMessage, setDraftMessage] = useState("")
   const isScrapSale = isSaleGoodsScrap(selectedType, selectedCategory, selectedCondition)
   // Mẫu ĐĂNG BÀI MỚI theo bộ lọc (HÀNG BÁN: hàng hóa, đồ ăn/uống, đất/nhà, phương tiện)
-  const saleTemplate = getSalePostTemplate(selectedType, selectedCategory, selectedCondition)
-  const usesSaleForm = isScrapSale || Boolean(saleTemplate)
   const accountType = (() => {
     try {
       return localStorage.getItem("account_type") || JSON.parse(localStorage.getItem("user") || "{}")?.account_type || "ca_nhan"
@@ -42,6 +40,28 @@ export default function NewGoodPostPage() {
       return "ca_nhan"
     }
   })()
+  const isExport = isSaleExport(selectedType, selectedCategory)
+  // XUẤT KHẨU: mẫu "(DN)" khi doanh nghiệp tự xuất, mẫu "(CN-HKD-ỦY THAC)" khi cá nhân / hộ kinh doanh / tick ủy thác
+  const saleTemplate = getSalePostTemplate(selectedType, selectedCategory, selectedCondition, { accountType, trustPlatform: Boolean(goodsInfo.trustPlatform) })
+  const usesSaleForm = isScrapSale || Boolean(saleTemplate)
+  // Cá nhân / hộ kinh doanh xuất khẩu qua Nền tảng: ô ủy thác tự động tick và không bỏ tick được
+  const trustLocked = isExport && accountType !== "doanh_nghiep"
+  useEffect(() => {
+    if (trustLocked && !goodsInfo.trustPlatform) setGoodsInfo((prev) => ({ ...prev, trustPlatform: true }))
+  }, [trustLocked, goodsInfo.trustPlatform, setGoodsInfo])
+
+  // Đồng tiền của bài đăng (DNT-261, 11/12/2026): bỏ đồng D, dùng nội tệ của quốc gia đặt hàng hóa ở mục 1;
+  // XUẤT KHẨU của tài khoản doanh nghiệp tự xuất (không tick ủy thác) được chọn USD (khuyên dùng) hoặc nội tệ
+  const postCurrencies = getPostCurrencies({
+    goodsCountry: selectedCountry,
+    isExport,
+    accountType,
+    trustPlatform: Boolean(goodsInfo.trustPlatform),
+  })
+  const postLocalCurrency = getPostLocalCurrency(postCurrencies)
+  // Đồng tiền của các ô phí đang hiển thị (SalePostFormRows đổi các ô này khi nội tệ thay đổi)
+  const feeCurrency = goodsInfo.feeCurrency || postLocalCurrency
+  const pricedItems = goodsItems.map((item) => ({ ...item, askingCurrency: resolveItemCurrency(item, postCurrencies) }))
 
   // Bộ lọc phụ thuộc: đổi danh mục/phân loại thì bỏ chọn cấp dưới nếu không còn hợp lệ
   const handleTypeChange = (e) => {
@@ -85,13 +105,10 @@ export default function NewGoodPostPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isScrapSale, saleTemplate?.id])
 
-  const minDeposit = useMemo(
-    () => (saleTemplate ? templateMinTrustDeposit(saleTemplate, goodsItems) : minTrustDeposit(goodsItems)),
-    [saleTemplate, goodsItems]
-  )
+  const minDeposit = saleTemplate ? templateMinTrustDeposit(saleTemplate, pricedItems) : minTrustDeposit(pricedItems)
 
   const scrapItemsPayload = () =>
-    goodsItems.map((item) => ({
+    pricedItems.map((item) => ({
       ...item,
       contractDurationMultiplicity: item.contractDurationMultiplicity || SCRAP_DURATION.ONE_TIME,
       handoverLocation: "Kho người bán",
@@ -115,8 +132,9 @@ export default function NewGoodPostPage() {
   }
 
   const validateTrustAndTerms = () => {
-    if (goodsInfo.trustPlatform && toNumber(goodsInfo.trustDepositAmount) < minDeposit) {
-      return `Số tiền ký quỹ ủy thác tối thiểu là ${Math.ceil(minDeposit).toLocaleString("vi-VN")} D`
+    if (goodsInfo.trustPlatform && toD(goodsInfo.trustDepositAmount, feeCurrency) < minDeposit) {
+      const minLocal = ceilMoney(convertD(minDeposit, postLocalCurrency), postLocalCurrency)
+      return `Số tiền ký quỹ ủy thác tối thiểu là ${formatMoney(minLocal, postLocalCurrency)} ${currencyLabel(postLocalCurrency)}`
     }
     if (!goodsInfo.agreeTerms) return "Vui lòng tick cam kết thông tin đăng tải."
     return ""
@@ -201,8 +219,17 @@ export default function NewGoodPostPage() {
     handleInputChange(e)
   }
 
+  // Phí mục 9 → 12 và ký quỹ ủy thác nhập theo nội tệ, server và VÍ vẫn tính bằng D
+  const feesInD = () =>
+    usesSaleForm
+      ? Object.fromEntries(
+          POST_FEE_MONEY_FIELDS.filter((f) => goodsInfo[f] !== undefined && goodsInfo[f] !== "").map((f) => [f, toD(goodsInfo[f], feeCurrency)]),
+        )
+      : {}
+
   const buildPayload = (status) => ({
     ...goodsInfo,
+    ...feesInD(),
     status,
     listingType: selectedType,
     categoryType: selectedCategory,
@@ -213,7 +240,7 @@ export default function NewGoodPostPage() {
     priceReviewTime: formatPriceReviewTime(),
     ...(saleTemplate ? { postTemplate: saleTemplate.id } : {}),
     items: saleTemplate
-      ? goodsItems.map((item) => templateItemPayload(saleTemplate, item, invoiceTypeForAccount(accountType)))
+      ? pricedItems.map((item) => templateItemPayload(saleTemplate, item, invoiceTypeForAccount(accountType)))
       : isScrapSale
         ? scrapItemsPayload()
         : goodsItems,
@@ -306,12 +333,13 @@ export default function NewGoodPostPage() {
               onGoodsInfoChange={onGoodsInfoChange}
               accountType={accountType}
               minDeposit={minDeposit}
-              options={saleTemplate ? { ...saleTemplate, trustDepositCap: TRUST_DEPOSIT_CAP } : { showSurveyHold: true }}
+              currency={postLocalCurrency}
+              options={saleTemplate ? { ...saleTemplate, trustDepositCap: TRUST_DEPOSIT_CAP, trustLocked } : { showSurveyHold: true }}
               grid={
                 saleTemplate ? (
-                  <SaleTemplateProductGrid key={saleTemplate.id} template={saleTemplate} products={goodsItems.every(itemMatchesForm) ? goodsItems : []} onItemsChange={handleItemsChange} accountType={accountType} goodsCountry={selectedCountry} />
+                  <SaleTemplateProductGrid key={saleTemplate.id} template={saleTemplate} products={goodsItems.every(itemMatchesForm) ? goodsItems : []} onItemsChange={handleItemsChange} accountType={accountType} currencies={postCurrencies} />
                 ) : (
-                  <ScrapSaleProductGrid products={goodsItems} onItemsChange={handleItemsChange} accountType={accountType} goodsCountry={selectedCountry} />
+                  <ScrapSaleProductGrid products={goodsItems} onItemsChange={handleItemsChange} accountType={accountType} currencies={postCurrencies} />
                 )
               }
             />

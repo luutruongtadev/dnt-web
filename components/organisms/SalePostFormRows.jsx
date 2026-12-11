@@ -9,7 +9,7 @@ import Select from "../atoms/Select"
 import { SALE_MODES, POST_DISPLAY_FEE_DEFAULT } from "../../utils/scrapSalePost"
 import { getCondition } from "../../constants/filterConstants"
 import { getUserCountry } from "../../utils/user"
-import { POST_DISPLAY_CURRENCY, convertD, currencyLabel, formatMoney, toNumber } from "../../utils/currency"
+import { POST_FEE_MONEY_FIELDS, ceilMoney, convertCurrency, convertD, currencyLabel, formatMoney, getLocalCurrencyCode, toNumber } from "../../utils/currency"
 
 // Khung chung của các mẫu ĐĂNG BÀI MỚI danh mục HÀNG BÁN: mục 1 (bộ lọc), mục 2 (bảng hàng hóa — truyền vào qua `grid`)
 // và các mục 3 → 12 + ô tick ủy thác. Khác biệt nhỏ giữa các sheet được truyền qua `options`:
@@ -21,20 +21,16 @@ import { POST_DISPLAY_CURRENCY, convertD, currencyLabel, formatMoney, toNumber }
 //   trustDepositCap    trần số tiền ký quỹ tối thiểu
 //   postKindOptions    lựa chọn phụ ở mục 2 (VD: ĐỒ ĂN / ĐỒ UỐNG)
 //   postFile           { key, label, required } file đính kèm ở mục 2 (VD: giấy chứng nhận ATVSTP)
+//   trustLocked        ô ủy thác tự động tick, không bỏ được (XUẤT KHẨU của cá nhân / hộ kinh doanh)
 const SURVEY_HOLD_D = 50000
 
 const labelCls = "col-span-6 border-r border-gray-300 p-2 flex items-center font-medium"
 
-function ConvertedD({ value }) {
-  // Quy đổi sang VNĐ (DNT-261)
-  const code = POST_DISPLAY_CURRENCY
-  return <div className="text-xs text-gray-600">{currencyLabel(code)} {formatMoney(convertD(value, code), code) || "………"} <span className="italic">(tự động quy đổi)</span></div>
-}
+// Phí Nền tảng / ký quỹ nhập theo nội tệ của bài đăng (DNT-261, 11/12/2026: các ô "VNĐ" được highlight trong file xlsx);
+// trang đăng bài quy đổi sang D khi gửi lên server vì phí vẫn trừ từ VÍ bằng D.
 
-ConvertedD.propTypes = { value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]) }
-
-// % + số tiền D (dùng cho các dòng phí ở mục 12)
-function PercentPlusD({ percentName, amountName, goodsInfo, onChange }) {
+// % + số tiền nội tệ (dùng cho các dòng phí ở mục 12)
+function PercentPlusD({ percentName, amountName, goodsInfo, onChange, currency }) {
   return (
     <>
       <div className="col-span-3 border-r border-gray-300 p-2 flex items-center gap-1">
@@ -45,9 +41,8 @@ function PercentPlusD({ percentName, amountName, goodsInfo, onChange }) {
       <div className="col-span-5 border-r border-gray-300 p-2 flex flex-col justify-center gap-1">
         <div className="flex items-center gap-1">
           <NumberInput name={amountName} value={goodsInfo[amountName]} onChange={onChange} className="w-full border border-gray-300 p-1 text-right" placeholder="(nhập)" />
-          <span className="font-bold">D</span>
+          <span className="font-bold">{currencyLabel(currency)}</span>
         </div>
-        <ConvertedD value={goodsInfo[amountName]} />
       </div>
     </>
   )
@@ -58,21 +53,21 @@ PercentPlusD.propTypes = {
   amountName: PropTypes.string.isRequired,
   goodsInfo: PropTypes.object.isRequired,
   onChange: PropTypes.func.isRequired,
+  currency: PropTypes.string,
 }
 
-function PerViewInput({ name, goodsInfo, onChange }) {
+function PerViewInput({ name, goodsInfo, onChange, currency }) {
   return (
     <div className="flex flex-col gap-1 w-full">
       <div className="flex items-center gap-1">
         <NumberInput name={name} value={goodsInfo[name]} onChange={onChange} className="w-full border border-gray-300 p-1 text-right" placeholder="(nhập)" />
-        <span className="font-bold whitespace-nowrap text-xs">D / GIÂY / LƯỢT XEM</span>
+        <span className="font-bold whitespace-nowrap text-xs">{currencyLabel(currency)} / GIÂY / LƯỢT XEM</span>
       </div>
-      <ConvertedD value={goodsInfo[name]} />
     </div>
   )
 }
 
-PerViewInput.propTypes = { name: PropTypes.string.isRequired, goodsInfo: PropTypes.object.isRequired, onChange: PropTypes.func.isRequired }
+PerViewInput.propTypes = { name: PropTypes.string.isRequired, goodsInfo: PropTypes.object.isRequired, onChange: PropTypes.func.isRequired, currency: PropTypes.string }
 
 export default function SalePostFormRows({
   selectedType,
@@ -92,8 +87,14 @@ export default function SalePostFormRows({
   accountType = "ca_nhan",
   grid,
   minDeposit = 0,
+  currency,
   options = {},
 }) {
+  // Nội tệ của bài đăng (trang đăng bài truyền vào; XUẤT KHẨU dùng nội tệ của quốc gia đăng ký tài khoản)
+  const localCurrency = currency || getLocalCurrencyCode(selectedCountry)
+  const localLabel = currencyLabel(localCurrency)
+  const moneyText = (amountD) => `${formatMoney(ceilMoney(convertD(amountD, localCurrency), localCurrency), localCurrency)} ${localLabel}`
+  const minDepositLocal = ceilMoney(convertD(minDeposit, localCurrency), localCurrency)
   const setField = (name, value) => onGoodsInfoChange({ target: { name, value, type: "text" } })
   const userCountry = getUserCountry()
 
@@ -109,12 +110,23 @@ export default function SalePostFormRows({
   // Giá trị mặc định của mẫu + lưu % thuế để gửi kèm bài đăng
   useEffect(() => {
     if (!goodsInfo.saleMode) setField("saleMode", SALE_MODES[0].value)
-    if (goodsInfo.postDisplayFee === undefined) setField("postDisplayFee", String(POST_DISPLAY_FEE_DEFAULT.fee))
+    if (goodsInfo.postDisplayFee === undefined) setField("postDisplayFee", convertCurrency(POST_DISPLAY_FEE_DEFAULT.fee, "D", localCurrency))
     if (goodsInfo.postDisplayDays === undefined) setField("postDisplayDays", String(POST_DISPLAY_FEE_DEFAULT.days))
     if (!goodsInfo.geographicScope) setField("geographicScope", "ALL")
     if (options.postKindOptions && !goodsInfo.postKind) setField("postKind", options.postKindOptions[0].value)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Giá trị cũ (bản nháp trước DNT-261, mặc định 50.000 D) tính bằng D: đổi sang nội tệ, và đổi lại khi nội tệ thay đổi
+  useEffect(() => {
+    const from = goodsInfo.feeCurrency || "D"
+    if (from === localCurrency) return
+    POST_FEE_MONEY_FIELDS.forEach((field) => {
+      if (goodsInfo[field] !== undefined && goodsInfo[field] !== "") setField(field, convertCurrency(goodsInfo[field], from, localCurrency))
+    })
+    setField("feeCurrency", localCurrency)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [localCurrency, goodsInfo.feeCurrency])
 
   useEffect(() => {
     setField("vatPercent", vatPercent)
@@ -207,18 +219,18 @@ export default function SalePostFormRows({
         </div>
       </div>
 
-      {/* 3 - THỜI LƯỢNG DUYỆT GIÁ (hh:mm:ss) */}
+      {/* 3 - THỜI LƯỢNG DUYỆT GIÁ (hh:mm:ss, < 24:00:00) */}
       <div className="grid grid-cols-30 border-b border-gray-300">
         <RowNumberCell number={3} required className="col-span-1 p-2" />
         <div className={labelCls}>THỜI LƯỢNG DUYỆT GIÁ</div>
         <div className="col-span-23 p-2 flex items-center gap-1">
-          {[["priceReviewTimeHour", 99], ["priceReviewTimeMinute", 59], ["priceReviewTimeSecond", 59]].map(([name, max], idx) => (
+          {[["priceReviewTimeHour", 23], ["priceReviewTimeMinute", 59], ["priceReviewTimeSecond", 59]].map(([name, max], idx) => (
             <React.Fragment key={name}>
               {idx > 0 && <span>:</span>}
               <input type="number" name={name} min="0" max={max} value={goodsInfo[name] || ""} onChange={setTimePart(name, max)} className="w-14 border border-gray-300 p-1 text-center" placeholder="00" />
             </React.Fragment>
           ))}
-          <small className="text-gray-500 text-xs ml-1">(hh:mm:ss)</small>
+          <small className="text-gray-500 text-xs ml-1">(hh:mm:ss, &lt; 24:00:00)</small>
         </div>
       </div>
 
@@ -297,14 +309,13 @@ export default function SalePostFormRows({
         <div className="col-span-9 border-r border-gray-300 p-2 flex flex-col gap-1">
           <div className="flex items-center gap-1">
             <NumberInput name="postDisplayFee" value={goodsInfo.postDisplayFee} onChange={onGoodsInfoChange} className="w-28 border border-gray-300 p-1 text-right" />
-            <span className="font-bold">D /</span>
+            <span className="font-bold">{localLabel} /</span>
             <NumberInput name="postDisplayDays" value={goodsInfo.postDisplayDays} onChange={onGoodsInfoChange} className="w-14 border border-gray-300 p-1 text-right" />
             <span className="font-bold">NGÀY</span>
           </div>
-          <ConvertedD value={goodsInfo.postDisplayFee} />
         </div>
         <div className="col-span-14 p-2 text-xs text-gray-700 flex items-center">
-          (cài đặt {POST_DISPLAY_FEE_DEFAULT.fee.toLocaleString("vi-VN")} D / {POST_DISPLAY_FEE_DEFAULT.days} ngày), trừ ngay tài khoản VÍ của người đăng
+          (cài đặt {moneyText(POST_DISPLAY_FEE_DEFAULT.fee)} / {POST_DISPLAY_FEE_DEFAULT.days} ngày), trừ ngay tài khoản VÍ của người đăng
         </div>
       </div>
 
@@ -350,15 +361,15 @@ export default function SalePostFormRows({
 
           <div className="grid grid-cols-29 border-b border-gray-300">
             <div className={labelCls}>PHÍ HIỂN THỊ TRÊN TRANG CHỦ</div>
-            <PercentPlusD percentName="eventPercentFee" amountName="eventFee" goodsInfo={goodsInfo} onChange={onGoodsInfoChange} />
+            <PercentPlusD percentName="eventPercentFee" amountName="eventFee" goodsInfo={goodsInfo} onChange={onGoodsInfoChange} currency={localCurrency} />
             <div className="col-span-14 p-2 flex items-center">
-              <PerViewInput name="mainPageViewCount" goodsInfo={goodsInfo} onChange={onGoodsInfoChange} />
+              <PerViewInput name="mainPageViewCount" goodsInfo={goodsInfo} onChange={onGoodsInfoChange} currency={localCurrency} />
             </div>
           </div>
 
           <div className="grid grid-cols-29 border-b border-gray-300">
             <div className={labelCls}>PHÍ LIVESTREAM</div>
-            <PercentPlusD percentName="livestreamPercentFee" amountName="livestreamFee" goodsInfo={goodsInfo} onChange={onGoodsInfoChange} />
+            <PercentPlusD percentName="livestreamPercentFee" amountName="livestreamFee" goodsInfo={goodsInfo} onChange={onGoodsInfoChange} currency={localCurrency} />
             <div className="col-span-7 border-r border-gray-300 p-2 flex flex-col items-center justify-center text-center">
               <FileInput name="livestreamVideoFile" label={<span className="text-[11px] text-blue-600 underline">(Tải video livestream)</span>} onChange={onGoodsInfoChange} selectedFile={goodsInfo.livestreamVideoFile} />
             </div>
@@ -369,9 +380,9 @@ export default function SalePostFormRows({
 
           <div className="grid grid-cols-29 border-b border-gray-300">
             <div className={labelCls}>PHÍ QUẢNG CÁO</div>
-            <PercentPlusD percentName="advertisingPercent" amountName="advertisingFee" goodsInfo={goodsInfo} onChange={onGoodsInfoChange} />
+            <PercentPlusD percentName="advertisingPercent" amountName="advertisingFee" goodsInfo={goodsInfo} onChange={onGoodsInfoChange} currency={localCurrency} />
             <div className="col-span-6 border-r border-gray-300 p-2 flex items-center">
-              <PerViewInput name="advertisingAmount" goodsInfo={goodsInfo} onChange={onGoodsInfoChange} />
+              <PerViewInput name="advertisingAmount" goodsInfo={goodsInfo} onChange={onGoodsInfoChange} currency={localCurrency} />
             </div>
             <div className="col-span-4 border-r border-gray-300 p-2 flex flex-col items-center justify-center text-center">
               <FileInput name="advertisingVideoFile" label={<span className="text-[11px] text-blue-600 underline">(Tải video quảng cáo)</span>} onChange={onGoodsInfoChange} selectedFile={goodsInfo.advertisingVideoFile} />
@@ -388,8 +399,7 @@ export default function SalePostFormRows({
             </div>
             <div className="col-span-1 border-r border-gray-300 flex items-center justify-center">+</div>
             <div className="col-span-5 border-r border-gray-300 p-2 flex flex-col justify-center items-end">
-              <div className="font-bold text-red-600">{totalPlatformAmount.toLocaleString("vi-VN")} D</div>
-              <ConvertedD value={totalPlatformAmount} />
+              <div className="font-bold text-red-600">{formatMoney(totalPlatformAmount, localCurrency)} {localLabel}</div>
             </div>
           </div>
         </div>
@@ -402,9 +412,11 @@ export default function SalePostFormRows({
             type="checkbox"
             name="trustPlatform"
             checked={goodsInfo.trustPlatform || false}
+            disabled={Boolean(options.trustLocked)}
+            title={options.trustLocked ? "Tài khoản cá nhân / hộ kinh doanh xuất khẩu qua Nền tảng nên ô này tự động tick" : undefined}
             onChange={(e) => {
               onGoodsInfoChange(e)
-              if (e.target.checked && !goodsInfo.trustDepositAmount) setField("trustDepositAmount", String(Math.ceil(minDeposit)))
+              if (e.target.checked && !goodsInfo.trustDepositAmount) setField("trustDepositAmount", String(minDepositLocal))
             }}
             className="w-4 h-4 mt-1 flex-shrink-0"
           />
@@ -417,9 +429,9 @@ export default function SalePostFormRows({
               và tôi đồng ý KÝ QUỸ cho Nền tảng số tiền
               <span className="inline-flex items-center gap-1 mx-1 align-middle">
                 <NumberInput name="trustDepositAmount" value={goodsInfo.trustDepositAmount} onChange={onGoodsInfoChange} className="w-32 border border-gray-300 p-1 text-right" placeholder="(nhập)" />
-                <span className="font-bold">D</span>
+                <span className="font-bold">{localLabel}</span>
               </span>
-              <span className="text-xs text-gray-600">(tối thiểu {Math.ceil(minDeposit).toLocaleString("vi-VN")} D: lớn hơn 10% tổng giá trị bài đăng hoặc bằng tổng yêu cầu đặt cọc nếu nó lớn hơn 10%{options.trustDepositCap ? ` và < ${options.trustDepositCap.toLocaleString("vi-VN")} D` : ""})</span>
+              <span className="text-xs text-gray-600">(tối thiểu {moneyText(minDeposit)}: lớn hơn 10% tổng giá trị bài đăng hoặc bằng tổng yêu cầu đặt cọc nếu nó lớn hơn 10%{options.trustDepositCap ? ` và < ${moneyText(options.trustDepositCap)}` : ""})</span>
               {" "}để cam kết đảm bảo thực hiện giao dịch này cũng như kiểm soát đúng chất lượng hàng hóa, dịch vụ như công bố, đồng thời cung cấp đầy đủ quy trình quản lý, báo cáo chất lượng và cho phép Nền tảng trực tiếp đến khảo sát, kiểm tra, kiểm soát chất lượng sản phẩm từ nguyên liệu, sản xuất, đóng gói, vận chuyển, bảo hành và sửa chữa đảm bảo quyền lợi người tiêu dùng.
             </div>
             <div>Tôi xin tự chịu hoàn toàn trách nhiệm trước pháp luật nếu chất lượng sản phẩm, dịch vụ không đúng như quy trình thực hiện, báo cáo chất lượng đã công bố.</div>
@@ -448,6 +460,7 @@ SalePostFormRows.propTypes = {
   accountType: PropTypes.string,
   grid: PropTypes.node.isRequired,
   minDeposit: PropTypes.number,
+  currency: PropTypes.string,
   options: PropTypes.shape({
     addressLabel: PropTypes.string,
     showSurveyHold: PropTypes.bool,
@@ -455,6 +468,7 @@ SalePostFormRows.propTypes = {
     pitNote: PropTypes.string,
     trustExtraPercent: PropTypes.number,
     trustDepositCap: PropTypes.number,
+    trustLocked: PropTypes.bool,
     postKindOptions: PropTypes.array,
     postFile: PropTypes.shape({ key: PropTypes.string, label: PropTypes.string, required: PropTypes.bool }),
   }),

@@ -1,4 +1,4 @@
-import { ASKING_CURRENCY, toNumber } from "./currency"
+import { toD, toNumber } from "./currency"
 
 // Mẫu đăng bài HÀNG BÁN - HÀNG HÓA - PHẾ LIỆU. Bảng mục 2 có 2 bố cục:
 // Sheet "...PHẾ LIỆU 1"  -> THỜI LƯỢNG THỰC HIỆN = 1 LẦN (bán một lần, có tổng thành tiền ước tính)
@@ -26,7 +26,7 @@ export const emptyScrapItem = (id, duration = SCRAP_DURATION.ONE_TIME) => ({
   unit: "",
   unitMarketPrice: "",
   unitAskingPrice: "",
-  askingCurrency: ASKING_CURRENCY,
+  askingCurrency: "", // để trống: lấy đồng tiền mặc định của bài đăng (DNT-261)
   depositRequirement: "",
   note: "",
   autoAcceptPrice: "",
@@ -48,18 +48,18 @@ export const SALE_MODES = [
 // Giá trị cài đặt mặc định của sheet
 export const POST_DISPLAY_FEE_DEFAULT = { fee: 50000, days: 7 }
 
-// Tổng giá trị bài đăng: 1 LẦN = SL ước lượng x đơn giá; 1 NĂM = SL hàng tháng x 12 x đơn giá
+// Tổng giá trị bài đăng quy đổi sang D: 1 LẦN = SL ước lượng x đơn giá; 1 NĂM = SL hàng tháng x 12 x đơn giá
 export const scrapPostTotal = (items) =>
   items.reduce((sum, it) => {
     if (it.contractDurationMultiplicity === SCRAP_DURATION.ONE_YEAR) {
-      return sum + toNumber(it.quantityMonthly) * 12 * toNumber(it.unitAskingPrice)
+      return sum + toD(toNumber(it.quantityMonthly) * 12 * toNumber(it.unitAskingPrice), it.askingCurrency)
     }
-    return sum + estimatedTotal(it)
+    return sum + toD(estimatedTotal(it), it.askingCurrency)
   }, 0)
 
-// KÝ QUỸ ủy thác: lớn hơn 10% tổng giá trị bài đăng, hoặc bằng tổng yêu cầu đặt cọc nếu nó lớn hơn 10%
+// KÝ QUỸ ủy thác (bằng D, trừ từ VÍ): lớn hơn 10% tổng giá trị bài đăng, hoặc bằng tổng yêu cầu đặt cọc nếu nó lớn hơn 10%
 export const minTrustDeposit = (items) => {
   const tenPercent = scrapPostTotal(items) * 0.1
-  const totalDeposit = items.reduce((sum, it) => sum + toNumber(it.depositRequirement), 0)
+  const totalDeposit = items.reduce((sum, it) => sum + toD(it.depositRequirement, it.askingCurrency), 0)
   return Math.max(tenPercent, totalDeposit)
 }

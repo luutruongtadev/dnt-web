@@ -51,7 +51,7 @@ const RAW_TREE = [
       { vi: "NHÀ", en: "HOUSE", code: "H", conditions: HOUSE_STATES },
       { vi: "PHƯƠNG TIỆN", en: "VEHICLE", code: "V", conditions: withTax(GOODS_STATES, 1, 0.5) },
       { vi: "NHÂN LỰC", en: "MANPOWER", code: "M", conditions: MANPOWER_STATES },
-      { vi: "XUẤT KHẨU", en: "EXPORT", code: "E", conditions: GOODS_STATES },
+      { vi: "XUẤT KHẨU", en: "EXPORT", code: "E", conditions: withTax(GOODS_STATES, 1, 0.5) },
       { vi: "CAO CẤP", en: "PREMIUM", code: "S", conditions: withTax(PREMIUM_STATES, 1, 0.5) },
     ],
   },
@@ -116,8 +116,11 @@ export const findConditionLabel = (en) => {
   return null
 }
 
-// Mẫu đăng bài HÀNG BÁN - HÀNG HÓA - PHẾ LIỆU (sheet "1. HÀNG BÁN-HÀNG HÓA-PHẾ LIỆU")
+// Mẫu đăng bài HÀNG BÁN - HÀNG HÓA - PHẾ LIỆU (sheet "1. HÀNG BÁN-HÀNG HÓA-PHẾ LIỆU"); XUẤT KHẨU - PHẾ LIỆU dùng chung mẫu này
 export const isSaleGoodsScrap = (categoryEn, subEn, conditionEn) => categoryEn === "SALE" && subEn === "GOODS" && conditionEn === "SCRAP"
+
+// Bài đăng HÀNG BÁN - XUẤT KHẨU (áp quy tắc đồng tiền xuất khẩu, DNT-261)
+export const isSaleExport = (categoryEn, subEn) => categoryEn === "SALE" && subEn === "EXPORT"
 
 // Giữ tương thích cho các màn hình cũ: danh sách phẳng có placeholder ở vị trí 0
 export const categories = [CATEGORY_PLACEHOLDER, ...FILTER_TREE.map(strip)]
