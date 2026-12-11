@@ -21,6 +21,7 @@ import { POST_FEE_MONEY_FIELDS, ceilMoney, convertCurrency, convertD, currencyLa
 //   trustDepositCap    trần số tiền ký quỹ tối thiểu
 //   postKindOptions    lựa chọn phụ ở mục 2 (VD: ĐỒ ĂN / ĐỒ UỐNG)
 //   postFile           { key, label, required } file đính kèm ở mục 2 (VD: giấy chứng nhận ATVSTP)
+//   trustLocked        ô ủy thác tự động tick, không bỏ được (XUẤT KHẨU của cá nhân / hộ kinh doanh)
 const SURVEY_HOLD_D = 50000
 
 const labelCls = "col-span-6 border-r border-gray-300 p-2 flex items-center font-medium"
@@ -411,6 +412,8 @@ export default function SalePostFormRows({
             type="checkbox"
             name="trustPlatform"
             checked={goodsInfo.trustPlatform || false}
+            disabled={Boolean(options.trustLocked)}
+            title={options.trustLocked ? "Tài khoản cá nhân / hộ kinh doanh xuất khẩu qua Nền tảng nên ô này tự động tick" : undefined}
             onChange={(e) => {
               onGoodsInfoChange(e)
               if (e.target.checked && !goodsInfo.trustDepositAmount) setField("trustDepositAmount", String(minDepositLocal))
@@ -465,6 +468,7 @@ SalePostFormRows.propTypes = {
     pitNote: PropTypes.string,
     trustExtraPercent: PropTypes.number,
     trustDepositCap: PropTypes.number,
+    trustLocked: PropTypes.bool,
     postKindOptions: PropTypes.array,
     postFile: PropTypes.shape({ key: PropTypes.string, label: PropTypes.string, required: PropTypes.bool }),
   }),

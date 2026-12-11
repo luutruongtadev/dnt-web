@@ -4,7 +4,7 @@ import PropTypes from "prop-types";
 import NumberInput from "./atoms/NumberInput";
 import { MoneyCell, ComputedMoneyCell, CurrencyChoice, cellCls } from "./molecules/MoneyCells";
 import LiveCaptureModal from "./molecules/LiveCaptureModal";
-import { getLocalCurrencyCode, resolveItemCurrency } from "../utils/currency";
+import { convertD, currencyLabel, formatMoney, getLocalCurrencyCode, getPostLocalCurrency, resolveItemCurrency, toD } from "../utils/currency";
 import { INVOICE_LABEL, invoiceTypeForAccount } from "../utils/scrapSalePost";
 import { DURATION_PARTS, emptyTemplateItem, formatDuration, parseDuration } from "../utils/salePostTemplates";
 
@@ -62,6 +62,7 @@ export default function SaleTemplateProductGrid({ template, products = [], onIte
   const invoiceType = invoiceTypeForAccount(accountType);
   // Đồng tiền của bài đăng (DNT-261): nội tệ, hoặc USD / nội tệ khi doanh nghiệp tự xuất khẩu. Mọi ô tiền của một dòng dùng chung đồng tiền chọn ở ĐƠN GIÁ MONG MUỐN.
   const postCurrencies = currencies?.length ? currencies : [getLocalCurrencyCode()];
+  const localCurrency = getPostLocalCurrency(postCurrencies);
   const [cameraModal, setCameraModal] = useState({ open: false, mode: null, itemId: null, field: null });
 
   // Hóa đơn luôn đồng bộ theo loại tài khoản
@@ -72,8 +73,10 @@ export default function SaleTemplateProductGrid({ template, products = [], onIte
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invoiceType, items.length, template.id]);
 
+  // deriveItem: giá trị tự động theo ô khác (VD: XUẤT KHẨU chọn CIF, CIP thì tự chọn CÓ bảo hiểm)
+  const derive = (item) => (template.deriveItem ? template.deriveItem(item) : item);
   const updateItem = (id, field, value) => {
-    onItemsChange(items.map((it) => (it.id === id ? { ...it, [field]: value } : it)));
+    onItemsChange(items.map((it) => (it.id === id ? derive({ ...it, [field]: value }) : it)));
   };
 
   const addItem = () => {
@@ -150,14 +153,28 @@ export default function SaleTemplateProductGrid({ template, products = [], onIte
         );
       case "select":
         return (
-          <select value={value || column.options[0].value} onChange={(e) => set(e.target.value)} className={`${inputCls} text-center font-bold text-sm whitespace-normal`}>
+          <select value={value || (column.placeholder ? "" : column.options[0].value)} onChange={(e) => set(e.target.value)} className={`${inputCls} text-center font-bold text-sm whitespace-normal`}>
+            {column.placeholder && <option value="" disabled>(Chọn)</option>}
             {column.options.map((o) => (
               <option key={o.value} value={o.value}>{o.label}</option>
             ))}
           </select>
         );
       case "fixed":
-        return <div className={`${cellCls} p-2 flex items-center justify-center font-bold text-center`}>{value || template.fixedItemValues?.[key] || ""}</div>;
+        // Giá trị cố định của mẫu được ưu tiên (đổi biến thể XUẤT KHẨU thì dòng cũ có thể còn giá trị của biến thể kia)
+        return <div className={`${cellCls} p-2 flex items-center justify-center font-bold text-center whitespace-pre-line text-sm`}>{template.fixedItemValues?.[key] ?? value ?? ""}</div>;
+      case "depositPercent": {
+        const amountLocal = convertD(toD(column.compute(item), currency), localCurrency);
+        return (
+          <div className={`${cellCls} p-2 flex flex-col justify-center gap-1`}>
+            <div className="flex items-center gap-1">
+              <NumberInput name={key} value={value} onChange={(e) => set(e.target.value)} step="any" className="w-full border border-gray-300 p-1 text-right" placeholder={`(nhập số < ${column.max})`} />
+              <span className="font-bold">%</span>
+            </div>
+            <div className="text-right text-sm font-bold">{formatMoney(amountLocal, localCurrency) || "………"} {currencyLabel(localCurrency)}</div>
+          </div>
+        );
+      }
       case "invoice":
         return (
           <div className={`${cellCls} p-2 flex flex-col items-center justify-center font-bold text-center`}>

@@ -33,8 +33,6 @@ export default function NewGoodPostPage() {
   const [draftMessage, setDraftMessage] = useState("")
   const isScrapSale = isSaleGoodsScrap(selectedType, selectedCategory, selectedCondition)
   // Mẫu ĐĂNG BÀI MỚI theo bộ lọc (HÀNG BÁN: hàng hóa, đồ ăn/uống, đất/nhà, phương tiện)
-  const saleTemplate = getSalePostTemplate(selectedType, selectedCategory, selectedCondition)
-  const usesSaleForm = isScrapSale || Boolean(saleTemplate)
   const accountType = (() => {
     try {
       return localStorage.getItem("account_type") || JSON.parse(localStorage.getItem("user") || "{}")?.account_type || "ca_nhan"
@@ -42,12 +40,21 @@ export default function NewGoodPostPage() {
       return "ca_nhan"
     }
   })()
+  const isExport = isSaleExport(selectedType, selectedCategory)
+  // XUẤT KHẨU: mẫu "(DN)" khi doanh nghiệp tự xuất, mẫu "(CN-HKD-ỦY THAC)" khi cá nhân / hộ kinh doanh / tick ủy thác
+  const saleTemplate = getSalePostTemplate(selectedType, selectedCategory, selectedCondition, { accountType, trustPlatform: Boolean(goodsInfo.trustPlatform) })
+  const usesSaleForm = isScrapSale || Boolean(saleTemplate)
+  // Cá nhân / hộ kinh doanh xuất khẩu qua Nền tảng: ô ủy thác tự động tick và không bỏ tick được
+  const trustLocked = isExport && accountType !== "doanh_nghiep"
+  useEffect(() => {
+    if (trustLocked && !goodsInfo.trustPlatform) setGoodsInfo((prev) => ({ ...prev, trustPlatform: true }))
+  }, [trustLocked, goodsInfo.trustPlatform, setGoodsInfo])
 
   // Đồng tiền của bài đăng (DNT-261, 11/12/2026): bỏ đồng D, dùng nội tệ của quốc gia đặt hàng hóa ở mục 1;
   // XUẤT KHẨU của tài khoản doanh nghiệp tự xuất (không tick ủy thác) được chọn USD (khuyên dùng) hoặc nội tệ
   const postCurrencies = getPostCurrencies({
     goodsCountry: selectedCountry,
-    isExport: isSaleExport(selectedType, selectedCategory),
+    isExport,
     accountType,
     trustPlatform: Boolean(goodsInfo.trustPlatform),
   })
@@ -327,7 +334,7 @@ export default function NewGoodPostPage() {
               accountType={accountType}
               minDeposit={minDeposit}
               currency={postLocalCurrency}
-              options={saleTemplate ? { ...saleTemplate, trustDepositCap: TRUST_DEPOSIT_CAP } : { showSurveyHold: true }}
+              options={saleTemplate ? { ...saleTemplate, trustDepositCap: TRUST_DEPOSIT_CAP, trustLocked } : { showSurveyHold: true }}
               grid={
                 saleTemplate ? (
                   <SaleTemplateProductGrid key={saleTemplate.id} template={saleTemplate} products={goodsItems.every(itemMatchesForm) ? goodsItems : []} onItemsChange={handleItemsChange} accountType={accountType} currencies={postCurrencies} />
