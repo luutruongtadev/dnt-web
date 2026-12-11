@@ -14,7 +14,7 @@ import SaleTemplateProductGrid from "../components/SaleTemplateProductGrid.jsx"
 import { SCRAP_DURATION, emptyScrapItem, estimatedTotal, invoiceTypeForAccount, minTrustDeposit, remainingPayment } from "../utils/scrapSalePost.js"
 import { TRUST_DEPOSIT_CAP, emptyTemplateItem, getSalePostTemplate, missingTemplateFields, templateItemPayload, templateMinTrustDeposit } from "../utils/salePostTemplates.js"
 import { getConditionList, getSubCategoryList, isSaleExport, isSaleGoodsScrap } from "../constants/filterConstants.js"
-import { getPostCurrencies, resolveItemCurrency, toNumber } from "../utils/currency.js"
+import { POST_FEE_MONEY_FIELDS, ceilMoney, convertD, currencyLabel, formatMoney, getPostCurrencies, getPostLocalCurrency, resolveItemCurrency, toD, toNumber } from "../utils/currency.js"
 import usePersistentColor from "../hooks/usePersistentColor.js"
 import useLocationSelection from "../hooks/useLocationSelection.js"
 import useGoodsForm from "../hooks/useGoodsForm.js"
@@ -51,6 +51,9 @@ export default function NewGoodPostPage() {
     accountType,
     trustPlatform: Boolean(goodsInfo.trustPlatform),
   })
+  const postLocalCurrency = getPostLocalCurrency(postCurrencies)
+  // Đồng tiền của các ô phí đang hiển thị (SalePostFormRows đổi các ô này khi nội tệ thay đổi)
+  const feeCurrency = goodsInfo.feeCurrency || postLocalCurrency
   const pricedItems = goodsItems.map((item) => ({ ...item, askingCurrency: resolveItemCurrency(item, postCurrencies) }))
 
   // Bộ lọc phụ thuộc: đổi danh mục/phân loại thì bỏ chọn cấp dưới nếu không còn hợp lệ
@@ -122,8 +125,9 @@ export default function NewGoodPostPage() {
   }
 
   const validateTrustAndTerms = () => {
-    if (goodsInfo.trustPlatform && toNumber(goodsInfo.trustDepositAmount) < minDeposit) {
-      return `Số tiền ký quỹ ủy thác tối thiểu là ${Math.ceil(minDeposit).toLocaleString("vi-VN")} D`
+    if (goodsInfo.trustPlatform && toD(goodsInfo.trustDepositAmount, feeCurrency) < minDeposit) {
+      const minLocal = ceilMoney(convertD(minDeposit, postLocalCurrency), postLocalCurrency)
+      return `Số tiền ký quỹ ủy thác tối thiểu là ${formatMoney(minLocal, postLocalCurrency)} ${currencyLabel(postLocalCurrency)}`
     }
     if (!goodsInfo.agreeTerms) return "Vui lòng tick cam kết thông tin đăng tải."
     return ""
@@ -208,8 +212,17 @@ export default function NewGoodPostPage() {
     handleInputChange(e)
   }
 
+  // Phí mục 9 → 12 và ký quỹ ủy thác nhập theo nội tệ, server và VÍ vẫn tính bằng D
+  const feesInD = () =>
+    usesSaleForm
+      ? Object.fromEntries(
+          POST_FEE_MONEY_FIELDS.filter((f) => goodsInfo[f] !== undefined && goodsInfo[f] !== "").map((f) => [f, toD(goodsInfo[f], feeCurrency)]),
+        )
+      : {}
+
   const buildPayload = (status) => ({
     ...goodsInfo,
+    ...feesInD(),
     status,
     listingType: selectedType,
     categoryType: selectedCategory,
@@ -313,6 +326,7 @@ export default function NewGoodPostPage() {
               onGoodsInfoChange={onGoodsInfoChange}
               accountType={accountType}
               minDeposit={minDeposit}
+              currency={postLocalCurrency}
               options={saleTemplate ? { ...saleTemplate, trustDepositCap: TRUST_DEPOSIT_CAP } : { showSurveyHold: true }}
               grid={
                 saleTemplate ? (

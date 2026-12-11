@@ -34,11 +34,31 @@ export const EXPORT_CURRENCY = "USD"
 export const getLocalCurrencyCode = (goodsCountry) =>
   (String(goodsCountry || "").trim() ? getCurrencyByCountry(goodsCountry) : getUserCurrency()).code
 
-// Các đồng tiền được chọn cho đơn giá của bài đăng; phần tử đầu là mặc định
+// Các đồng tiền được chọn cho đơn giá của bài đăng; phần tử đầu là mặc định, phần tử cuối là nội tệ.
+// XUẤT KHẨU: nội tệ là "đơn vị tiền tệ của quốc gia đăng ký tài khoản thành viên" (sheet 24 → 27 của file xlsx).
 export const getPostCurrencies = ({ goodsCountry, isExport = false, accountType = "ca_nhan", trustPlatform = false } = {}) => {
-  const local = getLocalCurrencyCode(goodsCountry)
+  const local = isExport ? getUserCurrency().code : getLocalCurrencyCode(goodsCountry)
   if (isExport && accountType === "doanh_nghiep" && !trustPlatform && local !== EXPORT_CURRENCY) return [EXPORT_CURRENCY, local]
   return [local]
+}
+
+// Nội tệ của bài đăng: dùng cho phí Nền tảng, phí hiển thị và ký quỹ ủy thác ở mục 9 → 12
+export const getPostLocalCurrency = (currencies) => currencies[currencies.length - 1]
+
+// Các ô tiền ở mục 9 → 12 + ký quỹ ủy thác: nhập theo nội tệ của bài đăng, gửi lên server bằng D (trừ từ VÍ)
+export const POST_FEE_MONEY_FIELDS = ["postDisplayFee", "eventFee", "mainPageViewCount", "livestreamFee", "advertisingFee", "advertisingAmount", "trustDepositAmount"]
+
+// Đổi một số tiền giữa hai đồng tiền qua D; "D" (hoặc không rõ) tính 1 D = 1 đơn vị
+export const convertCurrency = (amount, from, to) => {
+  if (amount === "" || amount === null || amount === undefined) return amount
+  const value = toD(amount, from) / (D_PER_CURRENCY[to] || 1)
+  return String(Math.round(value * 10000) / 10000)
+}
+
+// Làm tròn lên một số tiền theo đồng tiền (đồng có giá trị lớn hơn D giữ 2 chữ số thập phân)
+export const ceilMoney = (value, currency) => {
+  const factor = (D_PER_CURRENCY[currency] || 1) > 1 ? 100 : 1
+  return Math.ceil(toNumber(value) * factor - 1e-9) / factor
 }
 
 // Đồng tiền của một dòng hàng hóa: đồng đã chọn nếu vẫn được phép, không thì đồng mặc định
