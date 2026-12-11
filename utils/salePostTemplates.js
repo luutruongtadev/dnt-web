@@ -516,6 +516,7 @@ export const templateItemPayload = (template, item, invoiceType) => {
     if (c.type === "computed") out[c.key] = c.compute(item)
     if (c.type === "depositPercent") out[c.amountKey] = c.compute(item)
   })
+  if (out.hsCode) out.hsCode = String(out.hsCode).replace(/[\s.]/g, "")
   if (template.columns.some((c) => c.type === "invoice")) out.invoiceType = invoiceType
   if (!("totalEstimated" in out)) out.totalEstimated = templateItemTotal(template, item)
   return out
