@@ -1,4 +1,4 @@
-import { ASKING_CURRENCY, toNumber } from "./currency"
+import { toD, toNumber } from "./currency"
 
 // Các mẫu ĐĂNG BÀI MỚI của danh mục HÀNG BÁN (file "19_10_2026 - ĐĂNG BÀI MỚI tiếp.xlsx").
 // Tên sheet = số mẫu ở cột "ĐĂNG BÀI MỚI" của sheet "Bộ lọc":
@@ -323,7 +323,9 @@ export const SALE_POST_TEMPLATES = { GOODS_NEW, GOODS_USED, FOOD_DRINK, LAND_HOU
 export const getSalePostTemplate = (categoryEn, subEn, conditionEn) => {
   if (categoryEn !== "SALE" || !subEn || !conditionEn) return null
   switch (subEn) {
+    // XUẤT KHẨU dùng chung mẫu HÀNG HÓA (cùng tình trạng); đồng tiền theo quy tắc xuất khẩu (DNT-261)
     case "GOODS":
+    case "EXPORT":
       if (conditionEn === "NEW") return GOODS_NEW
       if (conditionEn === "OLD" || conditionEn === "UNUSED") return GOODS_USED
       return null // PHẾ LIỆU -> mẫu riêng (ScrapSaleProductGrid)
@@ -346,7 +348,8 @@ export const getSalePostTemplate = (categoryEn, subEn, conditionEn) => {
 const FILE_TYPES = new Set(["photo", "video", "upload"])
 
 export const emptyTemplateItem = (template, id) => {
-  const item = { id, templateId: template.id, askingCurrency: ASKING_CURRENCY }
+  // askingCurrency để trống: lấy đồng tiền mặc định của bài đăng (DNT-261)
+  const item = { id, templateId: template.id, askingCurrency: "" }
   template.columns.forEach((c) => {
     if (c.type === "computed" || c.type === "invoice") return
     item[c.key] = FILE_TYPES.has(c.type) ? null : c.type === "select" ? c.options[0].value : ""
@@ -384,10 +387,11 @@ export const missingTemplateFields = (template, item) =>
     .map(({ c, idx }) => `(${idx + 1}) ${c.header}`)
 
 // KÝ QUỸ ủy thác: lớn hơn 10% tổng giá trị bài đăng, hoặc bằng tổng yêu cầu đặt cọc nếu nó lớn hơn 10% (và < 100 triệu)
+// Ký quỹ trừ từ VÍ nên tính bằng D: quy đổi từng dòng từ đồng tiền của dòng (askingCurrency) sang D
 export const TRUST_DEPOSIT_CAP = 100000000
 export const templateMinTrustDeposit = (template, items) => {
-  const total = items.reduce((sum, it) => sum + templateItemTotal(template, it), 0)
-  const totalDeposit = items.reduce((sum, it) => sum + toNumber(it.depositRequirement), 0)
+  const total = items.reduce((sum, it) => sum + toD(templateItemTotal(template, it), it.askingCurrency), 0)
+  const totalDeposit = items.reduce((sum, it) => sum + toD(it.depositRequirement, it.askingCurrency), 0)
   return Math.min(Math.max(total * 0.1, totalDeposit), TRUST_DEPOSIT_CAP)
 }
 
@@ -447,5 +451,7 @@ export const getDetailTemplate = (product, items = []) => {
   if (listing === "SALE" && sub === "GOODS" && cond === "SCRAP") {
     return items[0]?.contractDurationMultiplicity === "one-year" ? SCRAP_DETAIL_TEMPLATES.ONE_YEAR : SCRAP_DETAIL_TEMPLATES.ONE_TIME
   }
+  // Trang chi tiết chưa cập nhật cho bài XUẤT KHẨU theo mẫu (DNT-261): giữ bảng mặc định như trước
+  if (sub === "EXPORT") return null
   return getSalePostTemplate(listing, sub, cond)
 }

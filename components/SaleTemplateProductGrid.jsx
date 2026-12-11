@@ -2,9 +2,9 @@
 import React, { useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import NumberInput from "./atoms/NumberInput";
-import { MoneyCell, ComputedMoneyCell, cellCls } from "./molecules/MoneyCells";
+import { MoneyCell, ComputedMoneyCell, CurrencyChoice, cellCls } from "./molecules/MoneyCells";
 import LiveCaptureModal from "./molecules/LiveCaptureModal";
-import { ASKING_CURRENCY, isVietnam } from "../utils/currency";
+import { getLocalCurrencyCode, resolveItemCurrency } from "../utils/currency";
 import { INVOICE_LABEL, invoiceTypeForAccount } from "../utils/scrapSalePost";
 import { DURATION_PARTS, emptyTemplateItem, formatDuration, parseDuration } from "../utils/salePostTemplates";
 
@@ -57,11 +57,11 @@ function DurationInput({ value, onChange }) {
 
 DurationInput.propTypes = { value: PropTypes.string, onChange: PropTypes.func.isRequired };
 
-export default function SaleTemplateProductGrid({ template, products = [], onItemsChange, accountType = "ca_nhan", goodsCountry = "" }) {
+export default function SaleTemplateProductGrid({ template, products = [], onItemsChange, accountType = "ca_nhan", currencies }) {
   const items = products.length ? products : [emptyTemplateItem(template, 1)];
   const invoiceType = invoiceTypeForAccount(accountType);
-  // ĐƠN GIÁ MONG MUỐN: chỉ dùng VNĐ (đã bỏ USD theo DNT-261); chỉ hiện quy đổi VNĐ khi quốc gia đặt hàng hóa ở mục 1 là Vietnam
-  const showAskingConversion = isVietnam(goodsCountry);
+  // Đồng tiền của bài đăng (DNT-261): nội tệ, hoặc USD / nội tệ khi doanh nghiệp tự xuất khẩu. Mọi ô tiền của một dòng dùng chung đồng tiền chọn ở ĐƠN GIÁ MONG MUỐN.
+  const postCurrencies = currencies?.length ? currencies : [getLocalCurrencyCode()];
   const [cameraModal, setCameraModal] = useState({ open: false, mode: null, itemId: null, field: null });
 
   // Hóa đơn luôn đồng bộ theo loại tài khoản
@@ -89,6 +89,7 @@ export default function SaleTemplateProductGrid({ template, products = [], onIte
     const { type, key } = column;
     const value = item[key];
     const set = (v) => updateItem(item.id, key, v);
+    const currency = resolveItemCurrency(item, postCurrencies);
     switch (type) {
       case "text":
         return <input type="text" value={value || ""} onChange={(e) => set(e.target.value)} className={inputCls} placeholder="(nhập)" />;
@@ -115,13 +116,15 @@ export default function SaleTemplateProductGrid({ template, products = [], onIte
           </div>
         );
       case "money":
-        return <MoneyCell value={value} onChange={(e) => set(e.target.value)} />;
+        return <MoneyCell value={value} onChange={(e) => set(e.target.value)} currency={currency} />;
       case "asking":
         return (
-          <MoneyCell value={value} onChange={(e) => set(e.target.value)} currency={ASKING_CURRENCY} showConversion={showAskingConversion} />
+          <MoneyCell value={value} onChange={(e) => set(e.target.value)} currency={currency}>
+            <CurrencyChoice name={`askingCurrency-${template.id}-${item.id}`} currencies={postCurrencies} value={currency} onChange={(cur) => updateItem(item.id, "askingCurrency", cur)} />
+          </MoneyCell>
         );
       case "computed":
-        return <ComputedMoneyCell value={column.compute(item)} />;
+        return <ComputedMoneyCell value={column.compute(item)} currency={currency} />;
       case "photo":
       case "video":
         return (
@@ -221,5 +224,5 @@ SaleTemplateProductGrid.propTypes = {
   products: PropTypes.array,
   onItemsChange: PropTypes.func.isRequired,
   accountType: PropTypes.string,
-  goodsCountry: PropTypes.string,
+  currencies: PropTypes.arrayOf(PropTypes.string),
 };

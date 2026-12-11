@@ -116,8 +116,11 @@ export const findConditionLabel = (en) => {
   return null
 }
 
-// Mẫu đăng bài HÀNG BÁN - HÀNG HÓA - PHẾ LIỆU (sheet "1. HÀNG BÁN-HÀNG HÓA-PHẾ LIỆU")
-export const isSaleGoodsScrap = (categoryEn, subEn, conditionEn) => categoryEn === "SALE" && subEn === "GOODS" && conditionEn === "SCRAP"
+// Mẫu đăng bài HÀNG BÁN - HÀNG HÓA - PHẾ LIỆU (sheet "1. HÀNG BÁN-HÀNG HÓA-PHẾ LIỆU"); XUẤT KHẨU - PHẾ LIỆU dùng chung mẫu này
+export const isSaleGoodsScrap = (categoryEn, subEn, conditionEn) => categoryEn === "SALE" && (subEn === "GOODS" || subEn === "EXPORT") && conditionEn === "SCRAP"
+
+// Bài đăng HÀNG BÁN - XUẤT KHẨU (áp quy tắc đồng tiền xuất khẩu, DNT-261)
+export const isSaleExport = (categoryEn, subEn) => categoryEn === "SALE" && subEn === "EXPORT"
 
 // Giữ tương thích cho các màn hình cũ: danh sách phẳng có placeholder ở vị trí 0
 export const categories = [CATEGORY_PLACEHOLDER, ...FILTER_TREE.map(strip)]

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import "../styles/Login.css"
 import { useNavigate } from '@/lib/router-compat'
@@ -13,8 +13,8 @@ import ScrapSaleProductGrid from "../components/ScrapSaleProductGrid.jsx"
 import SaleTemplateProductGrid from "../components/SaleTemplateProductGrid.jsx"
 import { SCRAP_DURATION, emptyScrapItem, estimatedTotal, invoiceTypeForAccount, minTrustDeposit, remainingPayment } from "../utils/scrapSalePost.js"
 import { TRUST_DEPOSIT_CAP, emptyTemplateItem, getSalePostTemplate, missingTemplateFields, templateItemPayload, templateMinTrustDeposit } from "../utils/salePostTemplates.js"
-import { getConditionList, getSubCategoryList, isSaleGoodsScrap } from "../constants/filterConstants.js"
-import { toNumber } from "../utils/currency.js"
+import { getConditionList, getSubCategoryList, isSaleExport, isSaleGoodsScrap } from "../constants/filterConstants.js"
+import { getPostCurrencies, resolveItemCurrency, toNumber } from "../utils/currency.js"
 import usePersistentColor from "../hooks/usePersistentColor.js"
 import useLocationSelection from "../hooks/useLocationSelection.js"
 import useGoodsForm from "../hooks/useGoodsForm.js"
@@ -42,6 +42,16 @@ export default function NewGoodPostPage() {
       return "ca_nhan"
     }
   })()
+
+  // Đồng tiền của bài đăng (DNT-261, 11/12/2026): bỏ đồng D, dùng nội tệ của quốc gia đặt hàng hóa ở mục 1;
+  // XUẤT KHẨU của tài khoản doanh nghiệp tự xuất (không tick ủy thác) được chọn USD (khuyên dùng) hoặc nội tệ
+  const postCurrencies = getPostCurrencies({
+    goodsCountry: selectedCountry,
+    isExport: isSaleExport(selectedType, selectedCategory),
+    accountType,
+    trustPlatform: Boolean(goodsInfo.trustPlatform),
+  })
+  const pricedItems = goodsItems.map((item) => ({ ...item, askingCurrency: resolveItemCurrency(item, postCurrencies) }))
 
   // Bộ lọc phụ thuộc: đổi danh mục/phân loại thì bỏ chọn cấp dưới nếu không còn hợp lệ
   const handleTypeChange = (e) => {
@@ -85,13 +95,10 @@ export default function NewGoodPostPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isScrapSale, saleTemplate?.id])
 
-  const minDeposit = useMemo(
-    () => (saleTemplate ? templateMinTrustDeposit(saleTemplate, goodsItems) : minTrustDeposit(goodsItems)),
-    [saleTemplate, goodsItems]
-  )
+  const minDeposit = saleTemplate ? templateMinTrustDeposit(saleTemplate, pricedItems) : minTrustDeposit(pricedItems)
 
   const scrapItemsPayload = () =>
-    goodsItems.map((item) => ({
+    pricedItems.map((item) => ({
       ...item,
       contractDurationMultiplicity: item.contractDurationMultiplicity || SCRAP_DURATION.ONE_TIME,
       handoverLocation: "Kho người bán",
@@ -213,7 +220,7 @@ export default function NewGoodPostPage() {
     priceReviewTime: formatPriceReviewTime(),
     ...(saleTemplate ? { postTemplate: saleTemplate.id } : {}),
     items: saleTemplate
-      ? goodsItems.map((item) => templateItemPayload(saleTemplate, item, invoiceTypeForAccount(accountType)))
+      ? pricedItems.map((item) => templateItemPayload(saleTemplate, item, invoiceTypeForAccount(accountType)))
       : isScrapSale
         ? scrapItemsPayload()
         : goodsItems,
@@ -309,9 +316,9 @@ export default function NewGoodPostPage() {
               options={saleTemplate ? { ...saleTemplate, trustDepositCap: TRUST_DEPOSIT_CAP } : { showSurveyHold: true }}
               grid={
                 saleTemplate ? (
-                  <SaleTemplateProductGrid key={saleTemplate.id} template={saleTemplate} products={goodsItems.every(itemMatchesForm) ? goodsItems : []} onItemsChange={handleItemsChange} accountType={accountType} goodsCountry={selectedCountry} />
+                  <SaleTemplateProductGrid key={saleTemplate.id} template={saleTemplate} products={goodsItems.every(itemMatchesForm) ? goodsItems : []} onItemsChange={handleItemsChange} accountType={accountType} currencies={postCurrencies} />
                 ) : (
-                  <ScrapSaleProductGrid products={goodsItems} onItemsChange={handleItemsChange} accountType={accountType} goodsCountry={selectedCountry} />
+                  <ScrapSaleProductGrid products={goodsItems} onItemsChange={handleItemsChange} accountType={accountType} currencies={postCurrencies} />
                 )
               }
             />

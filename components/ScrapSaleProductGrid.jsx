@@ -2,9 +2,9 @@
 import React, { useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import NumberInput from "./atoms/NumberInput";
-import { MoneyCell, ComputedMoneyCell, cellCls } from "./molecules/MoneyCells";
+import { MoneyCell, ComputedMoneyCell, CurrencyChoice, cellCls } from "./molecules/MoneyCells";
 import LiveCaptureModal from "./molecules/LiveCaptureModal";
-import { ASKING_CURRENCY, isVietnam } from "../utils/currency";
+import { getLocalCurrencyCode, resolveItemCurrency } from "../utils/currency";
 import { SCRAP_DURATION, INVOICE_LABEL, emptyScrapItem, estimatedTotal, invoiceTypeForAccount, remainingPayment } from "../utils/scrapSalePost";
 
 // Bảng mục 2 của mẫu đăng bài HÀNG BÁN - HÀNG HÓA - PHẾ LIỆU.
@@ -13,13 +13,14 @@ import { SCRAP_DURATION, INVOICE_LABEL, emptyScrapItem, estimatedTotal, invoiceT
 
 const inputCls = `w-full ${cellCls} p-2`;
 
-export default function ScrapSaleProductGrid({ products = [], onItemsChange, accountType = "ca_nhan", goodsCountry = "" }) {
+export default function ScrapSaleProductGrid({ products = [], onItemsChange, accountType = "ca_nhan", currencies }) {
   const items = products.length ? products : [emptyScrapItem(1)];
   const duration = items[0]?.contractDurationMultiplicity || SCRAP_DURATION.ONE_TIME;
   const isYearly = duration === SCRAP_DURATION.ONE_YEAR;
   const invoiceType = invoiceTypeForAccount(accountType);
-  // ĐƠN GIÁ MONG MUỐN: chỉ dùng VNĐ (đã bỏ USD theo DNT-261); chỉ hiện quy đổi VNĐ khi quốc gia đặt hàng hóa ở mục 1 là Vietnam
-  const showAskingConversion = isVietnam(goodsCountry);
+  // Đồng tiền của bài đăng (DNT-261): nội tệ, hoặc USD / nội tệ khi doanh nghiệp tự xuất khẩu. Mọi ô tiền của một dòng dùng chung đồng tiền chọn ở ĐƠN GIÁ MONG MUỐN.
+  const postCurrencies = currencies?.length ? currencies : [getLocalCurrencyCode()];
+  const currencyOf = (item) => resolveItemCurrency(item, postCurrencies);
 
   const [cameraModal, setCameraModal] = useState({ open: false, mode: null, itemId: null });
 
@@ -63,7 +64,7 @@ export default function ScrapSaleProductGrid({ products = [], onItemsChange, acc
     );
   };
   const moneyCell = (field) => function MoneyField(item) {
-    return <MoneyCell value={item[field]} onChange={(e) => updateItem(item.id, field, e.target.value)} />;
+    return <MoneyCell value={item[field]} onChange={(e) => updateItem(item.id, field, e.target.value)} currency={currencyOf(item)} />;
   };
   const captureCell = (mode, field, label) => function CaptureCell(item) {
     return (
@@ -142,15 +143,17 @@ export default function ScrapSaleProductGrid({ products = [], onItemsChange, acc
       header: "ĐƠN GIÁ MONG MUỐN ĐÃ BAO GỒM TIỀN THUẾ",
       required: true,
       render: (item) => (
-        <MoneyCell value={item.unitAskingPrice} onChange={(e) => updateItem(item.id, "unitAskingPrice", e.target.value)} currency={ASKING_CURRENCY} showConversion={showAskingConversion} />
+        <MoneyCell value={item.unitAskingPrice} onChange={(e) => updateItem(item.id, "unitAskingPrice", e.target.value)} currency={currencyOf(item)}>
+          <CurrencyChoice name={`askingCurrency-${item.id}`} currencies={postCurrencies} value={currencyOf(item)} onChange={(cur) => updateItem(item.id, "askingCurrency", cur)} />
+        </MoneyCell>
       ),
     },
     ...(isYearly
       ? [{ header: "YÊU CẦU ĐẶT CỌC, KÝ QUỸ CHO HỢP ĐỒNG", required: true, render: moneyCell("depositRequirement") }]
       : [
-          { header: "TỔNG THÀNH TIỀN ƯỚC TÍNH", render: (item) => <ComputedMoneyCell value={estimatedTotal(item)} /> },
+          { header: "TỔNG THÀNH TIỀN ƯỚC TÍNH", render: (item) => <ComputedMoneyCell value={estimatedTotal(item)} currency={currencyOf(item)} /> },
           { header: "YÊU CẦU ĐẶT CỌC, KÝ QUỸ", required: true, render: moneyCell("depositRequirement") },
-          { header: "TỔNG THÀNH TIỀN ƯỚC TÍNH CÒN LẠI CẦN THANH TOÁN", required: true, render: (item) => <ComputedMoneyCell value={remainingPayment(item)} /> },
+          { header: "TỔNG THÀNH TIỀN ƯỚC TÍNH CÒN LẠI CẦN THANH TOÁN", required: true, render: (item) => <ComputedMoneyCell value={remainingPayment(item)} currency={currencyOf(item)} /> },
         ]),
     {
       header: "GHI CHÚ VỀ HÀNG HÓA, GIAO NHẬN, PHƯƠNG TIỆN VẬN CHUYỂN, VÀ KHÁC",
@@ -210,5 +213,5 @@ ScrapSaleProductGrid.propTypes = {
   products: PropTypes.array,
   onItemsChange: PropTypes.func.isRequired,
   accountType: PropTypes.string,
-  goodsCountry: PropTypes.string,
+  currencies: PropTypes.arrayOf(PropTypes.string),
 };
