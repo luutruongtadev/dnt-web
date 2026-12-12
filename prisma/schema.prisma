@@ -6,11 +6,12 @@ datasource db {
   provider  = "postgresql"
   url       = env("DATABASE_URL")        // pooled (6543) — app runtime
   directUrl = env("DIRECT_DATABASE_URL") // direct (5432) — introspect/migrate
-  // NOTE: this Postgres is SHARED with other apps (n8n, a co-tenant AI app,
-  // Supabase auth). This schema intentionally contains ONLY DNT/Strapi tables.
-  // NEVER run `prisma migrate`/`db push` against it — Prisma would try to drop
-  // the 110 co-tenant tables. Use targeted SQL or a dedicated DNT database.
-  schemas   = ["public"]
+  // NOTE: this Postgres (Supabase project "greenroom", ohryexrvheexubsounsg)
+  // is SHARED with thegreenroom app, whose tables live in `public`. All DNT
+  // tables live in their own `dnt` schema, accessed by the `dnt_app` role
+  // (search_path = dnt, extensions; no access to greenroom's tables).
+  // NEVER run `prisma migrate`/`db push` here — apply targeted SQL instead.
+  schemas   = ["dnt"]
 }
 
 
@@ -35,7 +36,7 @@ model additional_transactions {
   @@index([created_by_id], map: "additional_transactions_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "additional_transactions_documents_idx_idx")
   @@index([updated_by_id], map: "additional_transactions_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model admin_permissions {
@@ -60,7 +61,7 @@ model admin_permissions {
   @@index([created_by_id], map: "admin_permissions_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "admin_permissions_documents_idx_idx")
   @@index([updated_by_id], map: "admin_permissions_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model admin_permissions_role_lnk {
@@ -75,7 +76,7 @@ model admin_permissions_role_lnk {
   @@index([permission_id], map: "admin_permissions_role_lnk_fk_idx")
   @@index([role_id], map: "admin_permissions_role_lnk_ifk_idx")
   @@index([permission_ord], map: "admin_permissions_role_lnk_oifk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model admin_roles {
@@ -98,7 +99,7 @@ model admin_roles {
   @@index([created_by_id], map: "admin_roles_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "admin_roles_documents_idx_idx")
   @@index([updated_by_id], map: "admin_roles_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model admin_users {
@@ -214,7 +215,7 @@ model admin_users {
   @@index([created_by_id], map: "admin_users_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "admin_users_documents_idx_idx")
   @@index([updated_by_id], map: "admin_users_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model admin_users_roles_lnk {
@@ -231,7 +232,7 @@ model admin_users_roles_lnk {
   @@index([role_id], map: "admin_users_roles_lnk_ifk_idx")
   @@index([role_ord], map: "admin_users_roles_lnk_ofk_idx")
   @@index([user_ord], map: "admin_users_roles_lnk_oifk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model audit_trails {
@@ -254,7 +255,7 @@ model audit_trails {
   @@index([created_by_id], map: "audit_trails_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "audit_trails_documents_idx_idx")
   @@index([updated_by_id], map: "audit_trails_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model businesses {
@@ -274,7 +275,7 @@ model businesses {
   updated_at                         DateTime? @default(now()) @db.Timestamptz(6)
 
   @@index([user_id], map: "idx_businesses_user_id_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model collaterals {
@@ -295,13 +296,13 @@ model collaterals {
   @@index([created_by_id], map: "collaterals_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "collaterals_documents_idx_idx")
   @@index([updated_by_id], map: "collaterals_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model components_shared_media {
   id Int @id @default(autoincrement())
 
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model components_shared_quotes {
@@ -309,14 +310,14 @@ model components_shared_quotes {
   title String? @db.VarChar(255)
   body  String?
 
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model components_shared_rich_texts {
   id   Int     @id @default(autoincrement())
   body String?
 
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model components_shared_seos {
@@ -324,13 +325,13 @@ model components_shared_seos {
   meta_title       String? @db.VarChar(255)
   meta_description String?
 
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model components_shared_sliders {
   id Int @id @default(autoincrement())
 
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model content_variables {
@@ -350,7 +351,7 @@ model content_variables {
   @@index([created_by_id], map: "content_variables_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "content_variables_documents_idx_idx")
   @@index([updated_by_id], map: "content_variables_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model conversations {
@@ -376,7 +377,7 @@ model conversations {
   @@index([created_by_id], map: "conversations_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "conversations_documents_idx_idx")
   @@index([updated_by_id], map: "conversations_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model conversations_hidden_by_lnk {
@@ -391,7 +392,7 @@ model conversations_hidden_by_lnk {
   @@index([conversation_id], map: "conversations_hidden_by_lnk_fk_idx")
   @@index([user_id], map: "conversations_hidden_by_lnk_ifk_idx")
   @@index([user_ord], map: "conversations_hidden_by_lnk_ofk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model conversations_last_sender_lnk {
@@ -404,7 +405,7 @@ model conversations_last_sender_lnk {
   @@unique([conversation_id, user_id], map: "conversations_last_sender_lnk_uq")
   @@index([conversation_id], map: "conversations_last_sender_lnk_fk_idx")
   @@index([user_id], map: "conversations_last_sender_lnk_ifk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model conversations_muted_by_lnk {
@@ -419,7 +420,7 @@ model conversations_muted_by_lnk {
   @@index([conversation_id], map: "conversations_muted_by_lnk_fk_idx")
   @@index([user_id], map: "conversations_muted_by_lnk_ifk_idx")
   @@index([user_ord], map: "conversations_muted_by_lnk_ofk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model conversations_participants_lnk {
@@ -434,7 +435,7 @@ model conversations_participants_lnk {
   @@index([conversation_id], map: "conversations_participants_lnk_fk_idx")
   @@index([user_id], map: "conversations_participants_lnk_ifk_idx")
   @@index([user_ord], map: "conversations_participants_lnk_ofk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model conversations_reported_by_lnk {
@@ -449,7 +450,7 @@ model conversations_reported_by_lnk {
   @@index([conversation_id], map: "conversations_reported_by_lnk_fk_idx")
   @@index([user_id], map: "conversations_reported_by_lnk_ifk_idx")
   @@index([user_ord], map: "conversations_reported_by_lnk_ofk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model events {
@@ -467,7 +468,7 @@ model events {
   @@index([created_by_id], map: "events_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "events_documents_idx_idx")
   @@index([updated_by_id], map: "events_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model files {
@@ -508,7 +509,7 @@ model files {
   @@index([name], map: "upload_files_name_index_idx")
   @@index([size], map: "upload_files_size_index_idx")
   @@index([updated_at], map: "upload_files_updated_at_index_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model files_folder_lnk {
@@ -523,7 +524,7 @@ model files_folder_lnk {
   @@index([file_id], map: "files_folder_lnk_fk_idx")
   @@index([folder_id], map: "files_folder_lnk_ifk_idx")
   @@index([file_ord], map: "files_folder_lnk_oifk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model files_related_mph {
@@ -538,7 +539,7 @@ model files_related_mph {
   @@index([file_id], map: "files_related_mph_fk_idx")
   @@index([related_id], map: "files_related_mph_idix_idx")
   @@index([order], map: "files_related_mph_oidx_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model freelancers {
@@ -569,7 +570,7 @@ model freelancers {
   @@index([created_by_id], map: "freelancers_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "freelancers_documents_idx_idx")
   @@index([updated_by_id], map: "freelancers_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model freelancers_create_user_lnk {
@@ -582,7 +583,7 @@ model freelancers_create_user_lnk {
   @@unique([freelancer_id, user_id], map: "freelancers_create_user_lnk_uq")
   @@index([freelancer_id], map: "freelancers_create_user_lnk_fk_idx")
   @@index([user_id], map: "freelancers_create_user_lnk_ifk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model friend_requests {
@@ -604,7 +605,7 @@ model friend_requests {
   @@index([created_by_id], map: "friend_requests_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "friend_requests_documents_idx_idx")
   @@index([updated_by_id], map: "friend_requests_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model friend_requests_from_user_lnk {
@@ -617,7 +618,7 @@ model friend_requests_from_user_lnk {
   @@unique([friend_request_id, user_id], map: "friend_requests_from_user_lnk_uq")
   @@index([friend_request_id], map: "friend_requests_from_user_lnk_fk_idx")
   @@index([user_id], map: "friend_requests_from_user_lnk_ifk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model friend_requests_to_user_lnk {
@@ -630,7 +631,7 @@ model friend_requests_to_user_lnk {
   @@unique([friend_request_id, user_id], map: "friend_requests_to_user_lnk_uq")
   @@index([friend_request_id], map: "friend_requests_to_user_lnk_fk_idx")
   @@index([user_id], map: "friend_requests_to_user_lnk_ifk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model globals {
@@ -650,7 +651,7 @@ model globals {
   @@index([created_by_id], map: "globals_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "globals_documents_idx_idx")
   @@index([updated_by_id], map: "globals_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model i18n_locale {
@@ -670,14 +671,14 @@ model i18n_locale {
   @@index([created_by_id], map: "i18n_locale_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "i18n_locale_documents_idx_idx")
   @@index([updated_by_id], map: "i18n_locale_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model invalid_auth_token {
   token     String   @id(map: "PK_5779069b7235b256d91f7af1a15") @db.VarChar(512)
   expiresAt DateTime @db.Timestamptz(3)
 
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model ledger_accounts {
@@ -699,7 +700,7 @@ model ledger_accounts {
   @@index([account_type], map: "ledger_accounts_account_type_index_idx")
   @@index([wallet_cccd], map: "ledger_accounts_wallet_cccd_index_idx")
   @@index([wallet_id], map: "ledger_accounts_wallet_id_index_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model ledger_entries {
@@ -726,7 +727,7 @@ model ledger_entries {
   @@index([transaction_id], map: "ledger_entries_transaction_id_index_idx")
   @@index([wallet_cccd], map: "ledger_entries_wallet_cccd_index_idx")
   @@index([wallet_id], map: "ledger_entries_wallet_id_index_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model ledger_transactions {
@@ -746,7 +747,7 @@ model ledger_transactions {
   @@index([reference_type, reference_id], map: "idx_ledger_transactions_reference_idx")
   @@index([status], map: "ledger_transactions_status_index_idx")
   @@index([type], map: "ledger_transactions_type_index_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model lives {
@@ -777,7 +778,7 @@ model lives {
   @@index([created_by_id], map: "lives_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "lives_documents_idx_idx")
   @@index([updated_by_id], map: "lives_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model messages {
@@ -801,7 +802,7 @@ model messages {
   @@index([created_by_id], map: "messages_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "messages_documents_idx_idx")
   @@index([updated_by_id], map: "messages_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model messages_conversation_lnk {
@@ -816,7 +817,7 @@ model messages_conversation_lnk {
   @@index([message_id], map: "messages_conversation_lnk_fk_idx")
   @@index([conversation_id], map: "messages_conversation_lnk_ifk_idx")
   @@index([message_ord], map: "messages_conversation_lnk_oifk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model messages_sender_lnk {
@@ -829,7 +830,7 @@ model messages_sender_lnk {
   @@unique([message_id, user_id], map: "messages_sender_lnk_uq")
   @@index([message_id], map: "messages_sender_lnk_fk_idx")
   @@index([user_id], map: "messages_sender_lnk_ifk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model movies {
@@ -854,7 +855,7 @@ model movies {
   @@index([created_by_id], map: "movies_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "movies_documents_idx_idx")
   @@index([updated_by_id], map: "movies_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model noti_templates {
@@ -874,7 +875,7 @@ model noti_templates {
   @@index([created_by_id], map: "noti_templates_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "noti_templates_documents_idx_idx")
   @@index([updated_by_id], map: "noti_templates_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model payment_transactions {
@@ -897,7 +898,7 @@ model payment_transactions {
   @@index([created_by_id], map: "payment_transactions_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "payment_transactions_documents_idx_idx")
   @@index([updated_by_id], map: "payment_transactions_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model product_items {
@@ -970,7 +971,7 @@ model product_items {
   @@index([created_by_id], map: "product_items_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "product_items_documents_idx_idx")
   @@index([updated_by_id], map: "product_items_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model product_items_product_lnk {
@@ -985,7 +986,7 @@ model product_items_product_lnk {
   @@index([product_item_id], map: "product_items_product_lnk_fk_idx")
   @@index([product_id], map: "product_items_product_lnk_ifk_idx")
   @@index([product_item_ord], map: "product_items_product_lnk_oifk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model products {
@@ -1069,7 +1070,7 @@ model products {
   @@index([created_by_id], map: "products_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "products_documents_idx_idx")
   @@index([updated_by_id], map: "products_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model products_poster_lnk {
@@ -1082,7 +1083,7 @@ model products_poster_lnk {
   @@unique([product_id, user_id], map: "products_poster_lnk_uq")
   @@index([product_id], map: "products_poster_lnk_fk_idx")
   @@index([user_id], map: "products_poster_lnk_ifk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model reconciliation_reports {
@@ -1108,7 +1109,7 @@ model reconciliation_reports {
   @@index([created_by_id], map: "reconciliation_reports_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "reconciliation_reports_documents_idx_idx")
   @@index([updated_by_id], map: "reconciliation_reports_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model site_presences {
@@ -1124,7 +1125,7 @@ model site_presences {
 
   @@index([last_seen_at], map: "site_presences_last_seen_at_index_idx")
   @@index([user_id], map: "site_presences_user_id_index_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model strapi_api_token_permissions {
@@ -1144,7 +1145,7 @@ model strapi_api_token_permissions {
   @@index([created_by_id], map: "strapi_api_token_permissions_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "strapi_api_token_permissions_documents_idx_idx")
   @@index([updated_by_id], map: "strapi_api_token_permissions_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model strapi_api_token_permissions_token_lnk {
@@ -1159,7 +1160,7 @@ model strapi_api_token_permissions_token_lnk {
   @@index([api_token_permission_id], map: "strapi_api_token_permissions_token_lnk_fk_idx")
   @@index([api_token_id], map: "strapi_api_token_permissions_token_lnk_ifk_idx")
   @@index([api_token_permission_ord], map: "strapi_api_token_permissions_token_lnk_oifk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model strapi_api_tokens {
@@ -1185,7 +1186,7 @@ model strapi_api_tokens {
   @@index([created_by_id], map: "strapi_api_tokens_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "strapi_api_tokens_documents_idx_idx")
   @@index([updated_by_id], map: "strapi_api_tokens_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model strapi_core_store_settings {
@@ -1196,7 +1197,7 @@ model strapi_core_store_settings {
   environment String? @db.VarChar(255)
   tag         String? @db.VarChar(255)
 
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model strapi_database_schema {
@@ -1205,7 +1206,7 @@ model strapi_database_schema {
   time   DateTime? @db.Timestamp(6)
   hash   String?   @db.VarChar(255)
 
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model strapi_history_versions {
@@ -1221,7 +1222,7 @@ model strapi_history_versions {
   admin_users         admin_users? @relation(fields: [created_by_id], references: [id], onUpdate: NoAction, map: "strapi_history_versions_created_by_id_fk")
 
   @@index([created_by_id], map: "strapi_history_versions_created_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model strapi_migrations {
@@ -1229,7 +1230,7 @@ model strapi_migrations {
   name String?   @db.VarChar(255)
   time DateTime? @db.Timestamp(6)
 
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model strapi_migrations_internal {
@@ -1237,7 +1238,7 @@ model strapi_migrations_internal {
   name String?   @db.VarChar(255)
   time DateTime? @db.Timestamp(6)
 
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model strapi_release_actions {
@@ -1260,7 +1261,7 @@ model strapi_release_actions {
   @@index([created_by_id], map: "strapi_release_actions_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "strapi_release_actions_documents_idx_idx")
   @@index([updated_by_id], map: "strapi_release_actions_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model strapi_release_actions_release_lnk {
@@ -1275,7 +1276,7 @@ model strapi_release_actions_release_lnk {
   @@index([release_action_id], map: "strapi_release_actions_release_lnk_fk_idx")
   @@index([release_id], map: "strapi_release_actions_release_lnk_ifk_idx")
   @@index([release_action_ord], map: "strapi_release_actions_release_lnk_oifk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model strapi_releases {
@@ -1299,7 +1300,7 @@ model strapi_releases {
   @@index([created_by_id], map: "strapi_releases_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "strapi_releases_documents_idx_idx")
   @@index([updated_by_id], map: "strapi_releases_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model strapi_transfer_token_permissions {
@@ -1319,7 +1320,7 @@ model strapi_transfer_token_permissions {
   @@index([created_by_id], map: "strapi_transfer_token_permissions_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "strapi_transfer_token_permissions_documents_idx_idx")
   @@index([updated_by_id], map: "strapi_transfer_token_permissions_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model strapi_transfer_token_permissions_token_lnk {
@@ -1334,7 +1335,7 @@ model strapi_transfer_token_permissions_token_lnk {
   @@index([transfer_token_permission_id], map: "strapi_transfer_token_permissions_token_lnk_fk_idx")
   @@index([transfer_token_id], map: "strapi_transfer_token_permissions_token_lnk_ifk_idx")
   @@index([transfer_token_permission_ord], map: "strapi_transfer_token_permissions_token_lnk_oifk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model strapi_transfer_tokens {
@@ -1359,7 +1360,7 @@ model strapi_transfer_tokens {
   @@index([created_by_id], map: "strapi_transfer_tokens_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "strapi_transfer_tokens_documents_idx_idx")
   @@index([updated_by_id], map: "strapi_transfer_tokens_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model strapi_webhooks {
@@ -1370,7 +1371,7 @@ model strapi_webhooks {
   events  Json?
   enabled Boolean?
 
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model strapi_workflows {
@@ -1392,7 +1393,7 @@ model strapi_workflows {
   @@index([created_by_id], map: "strapi_workflows_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "strapi_workflows_documents_idx_idx")
   @@index([updated_by_id], map: "strapi_workflows_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model strapi_workflows_stage_required_to_publish_lnk {
@@ -1405,7 +1406,7 @@ model strapi_workflows_stage_required_to_publish_lnk {
   @@unique([workflow_id, workflow_stage_id], map: "strapi_workflows_stage_required_to_publish_lnk_uq")
   @@index([workflow_id], map: "strapi_workflows_stage_required_to_publish_lnk_fk_idx")
   @@index([workflow_stage_id], map: "strapi_workflows_stage_required_to_publish_lnk_ifk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model strapi_workflows_stages {
@@ -1428,7 +1429,7 @@ model strapi_workflows_stages {
   @@index([created_by_id], map: "strapi_workflows_stages_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "strapi_workflows_stages_documents_idx_idx")
   @@index([updated_by_id], map: "strapi_workflows_stages_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model strapi_workflows_stages_permissions_lnk {
@@ -1443,7 +1444,7 @@ model strapi_workflows_stages_permissions_lnk {
   @@index([workflow_stage_id], map: "strapi_workflows_stages_permissions_lnk_fk_idx")
   @@index([permission_id], map: "strapi_workflows_stages_permissions_lnk_ifk_idx")
   @@index([permission_ord], map: "strapi_workflows_stages_permissions_lnk_ofk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model strapi_workflows_stages_workflow_lnk {
@@ -1458,7 +1459,7 @@ model strapi_workflows_stages_workflow_lnk {
   @@index([workflow_stage_id], map: "strapi_workflows_stages_workflow_lnk_fk_idx")
   @@index([workflow_id], map: "strapi_workflows_stages_workflow_lnk_ifk_idx")
   @@index([workflow_stage_ord], map: "strapi_workflows_stages_workflow_lnk_oifk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model system_configurations {
@@ -1481,7 +1482,7 @@ model system_configurations {
   @@index([created_by_id], map: "system_configurations_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "system_configurations_documents_idx_idx")
   @@index([updated_by_id], map: "system_configurations_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model system_infos {
@@ -1514,7 +1515,7 @@ model system_infos {
   @@index([created_by_id], map: "system_infos_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "system_infos_documents_idx_idx")
   @@index([updated_by_id], map: "system_infos_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model system_logs {
@@ -1536,7 +1537,7 @@ model system_logs {
   @@index([created_by_id], map: "system_logs_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "system_logs_documents_idx_idx")
   @@index([updated_by_id], map: "system_logs_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model up_permissions {
@@ -1556,7 +1557,7 @@ model up_permissions {
   @@index([created_by_id], map: "up_permissions_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "up_permissions_documents_idx_idx")
   @@index([updated_by_id], map: "up_permissions_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model up_permissions_role_lnk {
@@ -1571,7 +1572,7 @@ model up_permissions_role_lnk {
   @@index([permission_id], map: "up_permissions_role_lnk_fk_idx")
   @@index([role_id], map: "up_permissions_role_lnk_ifk_idx")
   @@index([permission_ord], map: "up_permissions_role_lnk_oifk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model up_roles {
@@ -1594,7 +1595,7 @@ model up_roles {
   @@index([created_by_id], map: "up_roles_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "up_roles_documents_idx_idx")
   @@index([updated_by_id], map: "up_roles_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model up_users {
@@ -1655,7 +1656,7 @@ model up_users {
   @@index([created_by_id], map: "up_users_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "up_users_documents_idx_idx")
   @@index([updated_by_id], map: "up_users_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model up_users_role_lnk {
@@ -1670,7 +1671,7 @@ model up_users_role_lnk {
   @@index([user_id], map: "up_users_role_lnk_fk_idx")
   @@index([role_id], map: "up_users_role_lnk_ifk_idx")
   @@index([user_ord], map: "up_users_role_lnk_oifk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model up_users_wallet_lnk {
@@ -1683,7 +1684,7 @@ model up_users_wallet_lnk {
   @@unique([user_id, wallet_id], map: "up_users_wallet_lnk_uq")
   @@index([user_id], map: "up_users_wallet_lnk_fk_idx")
   @@index([wallet_id], map: "up_users_wallet_lnk_ifk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model upload_folders {
@@ -1707,7 +1708,7 @@ model upload_folders {
   @@index([created_by_id], map: "upload_folders_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "upload_folders_documents_idx_idx")
   @@index([updated_by_id], map: "upload_folders_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model upload_folders_parent_lnk {
@@ -1722,7 +1723,7 @@ model upload_folders_parent_lnk {
   @@index([folder_id], map: "upload_folders_parent_lnk_fk_idx")
   @@index([inv_folder_id], map: "upload_folders_parent_lnk_ifk_idx")
   @@index([folder_ord], map: "upload_folders_parent_lnk_oifk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model upload_jobs {
@@ -1747,7 +1748,7 @@ model upload_jobs {
   @@index([created_by_id], map: "upload_jobs_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "upload_jobs_documents_idx_idx")
   @@index([updated_by_id], map: "upload_jobs_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model upload_jobs_product_item_lnk {
@@ -1760,7 +1761,7 @@ model upload_jobs_product_item_lnk {
   @@unique([upload_job_id, product_item_id], map: "upload_jobs_product_item_lnk_uq")
   @@index([upload_job_id], map: "upload_jobs_product_item_lnk_fk_idx")
   @@index([product_item_id], map: "upload_jobs_product_item_lnk_ifk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model upload_jobs_product_lnk {
@@ -1773,7 +1774,7 @@ model upload_jobs_product_lnk {
   @@unique([upload_job_id, product_id], map: "upload_jobs_product_lnk_uq")
   @@index([upload_job_id], map: "upload_jobs_product_lnk_fk_idx")
   @@index([product_id], map: "upload_jobs_product_lnk_ifk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model user_documents {
@@ -1794,7 +1795,7 @@ model user_documents {
   @@index([created_by_id], map: "user_documents_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "user_documents_documents_idx_idx")
   @@index([updated_by_id], map: "user_documents_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model videos {
@@ -1822,7 +1823,7 @@ model videos {
   @@index([created_by_id], map: "videos_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "videos_documents_idx_idx")
   @@index([updated_by_id], map: "videos_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model videos_product_lnk {
@@ -1837,7 +1838,7 @@ model videos_product_lnk {
   @@index([video_id], map: "videos_product_lnk_fk_idx")
   @@index([product_id], map: "videos_product_lnk_ifk_idx")
   @@index([video_ord], map: "videos_product_lnk_oifk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model vietnam_infos {
@@ -1856,7 +1857,7 @@ model vietnam_infos {
   @@index([created_by_id], map: "vietnam_infos_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "vietnam_infos_documents_idx_idx")
   @@index([updated_by_id], map: "vietnam_infos_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model wallet_ledger_entries {
@@ -1887,7 +1888,7 @@ model wallet_ledger_entries {
   @@index([type], map: "wallet_ledger_entries_type_index_idx")
   @@index([wallet_cccd], map: "wallet_ledger_entries_wallet_cccd_index_idx")
   @@index([wallet_id], map: "wallet_ledger_entries_wallet_id_index_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model wallets {
@@ -1915,7 +1916,7 @@ model wallets {
   @@index([created_by_id], map: "wallets_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "wallets_documents_idx_idx")
   @@index([updated_by_id], map: "wallets_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model wallets_user_lnk {
@@ -1930,7 +1931,7 @@ model wallets_user_lnk {
   @@index([wallet_id], map: "wallets_user_lnk_fk_idx")
   @@index([user_id], map: "wallets_user_lnk_ifk_idx")
   @@index([wallet_ord], map: "wallets_user_lnk_oifk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 
 model with_drawth_transactions {
@@ -1954,7 +1955,7 @@ model with_drawth_transactions {
   @@index([created_by_id], map: "with_drawth_transactions_created_by_id_fk_idx")
   @@index([document_id, locale, published_at], map: "with_drawth_transactions_documents_idx_idx")
   @@index([updated_by_id], map: "with_drawth_transactions_updated_by_id_fk_idx")
-  @@schema("public")
+  @@schema("dnt")
 }
 model user_sessions {
   id            Int       @id @default(autoincrement())
@@ -1970,5 +1971,5 @@ model user_sessions {
   up_users      up_users  @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([user_id], map: "idx_user_sessions_user_id")
-  @@schema("public")
+  @@schema("dnt")
 }

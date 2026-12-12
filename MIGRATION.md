@@ -305,3 +305,17 @@ parity checks before enabling SEPAY_WEBHOOK_API_KEY + SEPAY_BANK_ACCOUNT in prod
 - [ ] Migrate FE pages/services
 - [ ] Admin CRUD, notifications, audit, realtime
 - [ ] Data migration + cutover; decommission dnt-be/dnt-fe
+
+## DB move → Supabase "greenroom" (schema `dnt`) — 2026-12-12
+
+- DNT now shares the Supabase project **greenroom** (`ohryexrvheexubsounsg`,
+  ap-northeast-1) with thegreenroom app. DNT tables live in schema `dnt`
+  (92 tables, created from `prisma/schema.prisma`); thegreenroom keeps `public`.
+- App connects as role `dnt_app` (`search_path = dnt, extensions`), which has
+  rights on `dnt` + `realtime.send` only — no access to greenroom tables.
+  Raw SQL (`$queryRaw`) stays unqualified and resolves via that search_path.
+- Vercel `DATABASE_URL` = transaction pooler
+  `aws-0-ap-northeast-1.pooler.supabase.com:6543` (`?pgbouncer=true`),
+  `DIRECT_DATABASE_URL` = session pooler on 5432; user `dnt_app.ohryexrvheexubsounsg`.
+- New SQL files must target `dnt.<table>` (not `public.`).
+- Data from the old DB was NOT copied: the new schema starts empty.
